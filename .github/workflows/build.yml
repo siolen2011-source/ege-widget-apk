@@ -10,11 +10,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Move files to root
+      - name: Move files to root & configure Gradle
         run: |
           mv .github/workflows/settings.gradle.kts . || true
           mv .github/workflows/build.gradle.kts . || true
           mv .github/workflows/app . || true
+          echo "android.useAndroidX=true" > gradle.properties
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
