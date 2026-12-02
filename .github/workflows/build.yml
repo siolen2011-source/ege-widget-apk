@@ -61,8 +61,8 @@ jobs:
                   applicationId = "com.sava.egetracker"
                   minSdk = 26
                   targetSdk = 34
-                  versionCode = 1
-                  versionName = "1.0"
+                  versionCode = 3
+                  versionName = "3.0"
               }
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
@@ -80,13 +80,15 @@ jobs:
           cat << 'EOF' > app/src/main/AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.VIBRATE" />
               <application
                   android:allowBackup="true"
                   android:label="ЕГЭ Трекер"
                   android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
                   <activity
                       android:name=".MainActivity"
-                      android:exported="true">
+                      android:exported="true"
+                      android:screenOrientation="portrait">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LAUNCHER" />
@@ -111,7 +113,7 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
               android:minWidth="250dp"
-              android:minHeight="140dp"
+              android:minHeight="150dp"
               android:targetCellWidth="4"
               android:targetCellHeight="2"
               android:updatePeriodMillis="1800000"
@@ -123,140 +125,185 @@ jobs:
           cat << 'EOF' > app/src/main/res/drawable/widget_bg.xml
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android">
-              <solid android:color="#F20C0D0F" />
-              <stroke android:width="1dp" android:color="#262A33" />
-              <corners android:radius="18dp" />
+              <solid android:color="#F40C0D0F" />
+              <stroke android:width="1dp" android:color="#242830" />
+              <corners android:radius="20dp" />
           </shape>
           EOF
 
           cat << 'EOF' > app/src/main/res/drawable/btn_start_bg.xml
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android">
-              <solid android:color="#22262E" />
-              <stroke android:width="1dp" android:color="#323844" />
-              <corners android:radius="8dp" />
+              <solid android:color="#1B1E24" />
+              <stroke android:width="1dp" android:color="#2E3440" />
+              <corners android:radius="10dp" />
           </shape>
           EOF
 
           cat << 'EOF' > app/src/main/res/drawable/btn_stop_bg.xml
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android">
-              <solid android:color="#2E1A1A" />
-              <stroke android:width="1dp" android:color="#5C2B2B" />
-              <corners android:radius="8dp" />
+              <solid android:color="#2D1920" />
+              <stroke android:width="1dp" android:color="#E88CA8" />
+              <corners android:radius="10dp" />
           </shape>
           EOF
 
           cat << 'EOF' > app/src/main/res/layout/widget_layout.xml
           <?xml version="1.0" encoding="utf-8"?>
-          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
               android:id="@+id/widget_root"
               android:layout_width="match_parent"
               android:layout_height="match_parent"
-              android:background="@drawable/widget_bg"
-              android:orientation="vertical"
-              android:padding="14dp">
+              android:background="@drawable/widget_bg">
+
+              <TextView
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:gravity="center"
+                  android:letterSpacing="0.18"
+                  android:text="ФОКУС"
+                  android:textColor="#0FFFFFFF"
+                  android:textSize="44sp"
+                  android:textStyle="bold" />
+
               <LinearLayout
                   android:layout_width="match_parent"
-                  android:layout_height="wrap_content"
-                  android:orientation="horizontal"
-                  android:paddingBottom="8dp">
-                  <TextView
-                      android:layout_width="0dp"
+                  android:layout_height="match_parent"
+                  android:orientation="vertical"
+                  android:padding="14dp">
+
+                  <LinearLayout
+                      android:layout_width="match_parent"
                       android:layout_height="wrap_content"
+                      android:gravity="center_vertical"
+                      android:orientation="horizontal"
+                      android:paddingBottom="6dp">
+
+                      <TextView
+                          android:id="@+id/tv_today_total"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:letterSpacing="0.06"
+                          android:text="СЕГОДНЯ: 0.0 Ч"
+                          android:textColor="#7C828D"
+                          android:textSize="10sp"
+                          android:textStyle="bold" />
+
+                      <Chronometer
+                          android:id="@+id/chrono_live"
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:paddingEnd="10dp"
+                          android:textColor="#E88CA8"
+                          android:textSize="11sp"
+                          android:textStyle="bold"
+                          android:visibility="gone" />
+
+                      <TextView
+                          android:id="@+id/tv_ege_days"
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:letterSpacing="0.06"
+                          android:text="ДО ЕГЭ: —"
+                          android:textColor="#E88CA8"
+                          android:textSize="10sp"
+                          android:textStyle="bold" />
+                  </LinearLayout>
+
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="0dp"
                       android:layout_weight="1"
-                      android:text="ПОДГОТОВКА ЕГЭ"
-                      android:textColor="#7C828D"
-                      android:textSize="11sp"
-                      android:textStyle="bold" />
-                  <TextView
-                      android:id="@+id/tv_ege_days"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:text="ДО ЕГЭ: —"
-                      android:textColor="#E88CA8"
-                      android:textSize="11sp"
-                      android:textStyle="bold" />
-              </LinearLayout>
-              <LinearLayout
-                  android:layout_width="match_parent"
-                  android:layout_height="0dp"
-                  android:layout_weight="1"
-                  android:gravity="center_vertical"
-                  android:orientation="horizontal">
-                  <TextView
-                      android:id="@+id/tv_physics"
-                      android:layout_width="0dp"
-                      android:layout_height="wrap_content"
+                      android:gravity="center_vertical"
+                      android:orientation="horizontal">
+
+                      <TextView
+                          android:id="@+id/tv_physics"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="⚛ Физика  0.0 ч"
+                          android:textColor="#ECEEF2"
+                          android:textSize="13sp"
+                          android:textStyle="bold" />
+
+                      <TextView
+                          android:id="@+id/btn_physics"
+                          android:layout_width="72dp"
+                          android:layout_height="28dp"
+                          android:background="@drawable/btn_start_bg"
+                          android:gravity="center"
+                          android:letterSpacing="0.06"
+                          android:text="СТАРТ"
+                          android:textColor="#ECEEF2"
+                          android:textSize="10sp"
+                          android:textStyle="bold" />
+                  </LinearLayout>
+
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="0dp"
                       android:layout_weight="1"
-                      android:text="⚛ Физика  0.0 ч"
-                      android:textColor="#ECEEF2"
-                      android:textSize="14sp"
-                      android:textStyle="bold" />
-                  <TextView
-                      android:id="@+id/btn_physics"
-                      android:layout_width="76dp"
-                      android:layout_height="30dp"
-                      android:background="@drawable/btn_start_bg"
-                      android:gravity="center"
-                      android:text="СТАРТ"
-                      android:textColor="#ECEEF2"
-                      android:textSize="11sp"
-                      android:textStyle="bold" />
-              </LinearLayout>
-              <LinearLayout
-                  android:layout_width="match_parent"
-                  android:layout_height="0dp"
-                  android:layout_weight="1"
-                  android:gravity="center_vertical"
-                  android:orientation="horizontal">
-                  <TextView
-                      android:id="@+id/tv_math"
-                      android:layout_width="0dp"
-                      android:layout_height="wrap_content"
+                      android:gravity="center_vertical"
+                      android:orientation="horizontal">
+
+                      <TextView
+                          android:id="@+id/tv_math"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="📐 Профмат  0.0 ч"
+                          android:textColor="#ECEEF2"
+                          android:textSize="13sp"
+                          android:textStyle="bold" />
+
+                      <TextView
+                          android:id="@+id/btn_math"
+                          android:layout_width="72dp"
+                          android:layout_height="28dp"
+                          android:background="@drawable/btn_start_bg"
+                          android:gravity="center"
+                          android:letterSpacing="0.06"
+                          android:text="СТАРТ"
+                          android:textColor="#ECEEF2"
+                          android:textSize="10sp"
+                          android:textStyle="bold" />
+                  </LinearLayout>
+
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="0dp"
                       android:layout_weight="1"
-                      android:text="📐 Профмат  0.0 ч"
-                      android:textColor="#ECEEF2"
-                      android:textSize="14sp"
-                      android:textStyle="bold" />
-                  <TextView
-                      android:id="@+id/btn_math"
-                      android:layout_width="76dp"
-                      android:layout_height="30dp"
-                      android:background="@drawable/btn_start_bg"
-                      android:gravity="center"
-                      android:text="СТАРТ"
-                      android:textColor="#ECEEF2"
-                      android:textSize="11sp"
-                      android:textStyle="bold" />
+                      android:gravity="center_vertical"
+                      android:orientation="horizontal">
+
+                      <TextView
+                          android:id="@+id/tv_russian"
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="✒ Русский  0.0 ч"
+                          android:textColor="#ECEEF2"
+                          android:textSize="13sp"
+                          android:textStyle="bold" />
+
+                      <TextView
+                          android:id="@+id/btn_russian"
+                          android:layout_width="72dp"
+                          android:layout_height="28dp"
+                          android:background="@drawable/btn_start_bg"
+                          android:gravity="center"
+                          android:letterSpacing="0.06"
+                          android:text="СТАРТ"
+                          android:textColor="#ECEEF2"
+                          android:textSize="10sp"
+                          android:textStyle="bold" />
+                  </LinearLayout>
+
               </LinearLayout>
-              <LinearLayout
-                  android:layout_width="match_parent"
-                  android:layout_height="0dp"
-                  android:layout_weight="1"
-                  android:gravity="center_vertical"
-                  android:orientation="horizontal">
-                  <TextView
-                      android:id="@+id/tv_russian"
-                      android:layout_width="0dp"
-                      android:layout_height="wrap_content"
-                      android:layout_weight="1"
-                      android:text="✒ Русский  0.0 ч"
-                      android:textColor="#ECEEF2"
-                      android:textSize="14sp"
-                      android:textStyle="bold" />
-                  <TextView
-                      android:id="@+id/btn_russian"
-                      android:layout_width="76dp"
-                      android:layout_height="30dp"
-                      android:background="@drawable/btn_start_bg"
-                      android:gravity="center"
-                      android:text="СТАРТ"
-                      android:textColor="#ECEEF2"
-                      android:textSize="11sp"
-                      android:textStyle="bold" />
-              </LinearLayout>
-          </LinearLayout>
+          </FrameLayout>
           EOF
 
           cat << 'EOF' > app/src/main/java/com/sava/egetracker/StudyWidgetProvider.kt
@@ -270,6 +317,7 @@ jobs:
           import android.content.Intent
           import android.graphics.Color
           import android.os.SystemClock
+          import android.view.View
           import android.widget.RemoteViews
           import java.time.LocalDate
           import java.time.temporal.ChronoUnit
@@ -296,6 +344,27 @@ jobs:
                   const val PREFS = "ege_widget_prefs"
                   const val ACTION_TOGGLE = "com.sava.egetracker.ACTION_TOGGLE"
 
+                  private fun checkDayReset(context: Context) {
+                      val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                      val today = LocalDate.now()
+                      val todayStr = today.toString()
+                      val savedDay = prefs.getString("saved_day", null)
+                      if (savedDay != todayStr) {
+                          if (savedDay != null) {
+                              val prevTotal = prefs.getLong("today_physics_ms", 0L) +
+                                              prefs.getLong("today_math_ms", 0L) +
+                                              prefs.getLong("today_russian_ms", 0L)
+                              prefs.edit().putLong("day_log_$savedDay", prevTotal).apply()
+                          }
+                          prefs.edit()
+                              .putString("saved_day", todayStr)
+                              .putLong("today_physics_ms", 0L)
+                              .putLong("today_math_ms", 0L)
+                              .putLong("today_russian_ms", 0L)
+                              .apply()
+                      }
+                  }
+
                   fun getElapsedMs(context: Context, subject: String): Long {
                       val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                       var total = prefs.getLong("${subject}_ms", 0L)
@@ -303,14 +372,49 @@ jobs:
                       val startedAt = prefs.getLong("started_at", 0L)
                       if (active == subject && startedAt > 0L) {
                           val now = SystemClock.elapsedRealtime()
-                          if (now >= startedAt) {
-                              total += (now - startedAt)
-                          }
+                          if (now >= startedAt) total += (now - startedAt)
                       }
                       return total
                   }
 
+                  fun getTodayTotalMs(context: Context): Long {
+                      checkDayReset(context)
+                      val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                      var sum = prefs.getLong("today_physics_ms", 0L) +
+                                prefs.getLong("today_math_ms", 0L) +
+                                prefs.getLong("today_russian_ms", 0L)
+                      val active = prefs.getString("active_subject", null)
+                      val startedAt = prefs.getLong("started_at", 0L)
+                      if (active != null && startedAt > 0L) {
+                          val now = SystemClock.elapsedRealtime()
+                          if (now >= startedAt) sum += (now - startedAt)
+                      }
+                      return sum
+                  }
+
+                  fun getDayMs(context: Context, date: LocalDate): Long {
+                      checkDayReset(context)
+                      if (date == LocalDate.now()) return getTodayTotalMs(context)
+                      val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                      return prefs.getLong("day_log_${date}", 0L)
+                  }
+
+                  fun getStreakDays(context: Context): Int {
+                      var streak = 0
+                      var cursor = LocalDate.now()
+                      // Если сегодня ещё < 15 мин, проверяем со вчерашнего дня
+                      if (getDayMs(context, cursor) < 900_000L) {
+                          cursor = cursor.minusDays(1)
+                      }
+                      while (getDayMs(context, cursor) >= 900_000L) {
+                          streak++
+                          cursor = cursor.minusDays(1)
+                      }
+                      return streak
+                  }
+
                   fun stopCurrent(context: Context) {
+                      checkDayReset(context)
                       val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                       val active = prefs.getString("active_subject", null)
                       val startedAt = prefs.getLong("started_at", 0L)
@@ -318,8 +422,8 @@ jobs:
                       if (active != null && startedAt > 0L) {
                           val now = SystemClock.elapsedRealtime()
                           val delta = if (now >= startedAt) (now - startedAt) else 0L
-                          val prev = prefs.getLong("${active}_ms", 0L)
-                          editor.putLong("${active}_ms", prev + delta)
+                          editor.putLong("${active}_ms", prefs.getLong("${active}_ms", 0L) + delta)
+                          editor.putLong("today_${active}_ms", prefs.getLong("today_${active}_ms", 0L) + delta)
                       }
                       editor.remove("active_subject")
                       editor.remove("started_at")
@@ -352,9 +456,21 @@ jobs:
                       val views = RemoteViews(context.packageName, R.layout.widget_layout)
                       val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                       val active = prefs.getString("active_subject", null)
+                      val startedAt = prefs.getLong("started_at", 0L)
+
+                      val todayHours = getTodayTotalMs(context) / 3600000.0
+                      views.setTextViewText(R.id.tv_today_total, String.format(Locale.US, "СЕГОДНЯ: %.1f Ч", todayHours))
 
                       val daysLeft = ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.of(2027, 5, 24)).coerceAtLeast(0)
                       views.setTextViewText(R.id.tv_ege_days, "ДО ЕГЭ: $daysLeft ДН.")
+
+                      if (active != null && startedAt > 0L) {
+                          views.setViewVisibility(R.id.chrono_live, View.VISIBLE)
+                          views.setChronometer(R.id.chrono_live, startedAt, "● %s", true)
+                      } else {
+                          views.setChronometer(R.id.chrono_live, SystemClock.elapsedRealtime(), null, false)
+                          views.setViewVisibility(R.id.chrono_live, View.GONE)
+                      }
 
                       val openAppIntent = Intent(context, MainActivity::class.java)
                       val openAppPending = PendingIntent.getActivity(
@@ -382,12 +498,11 @@ jobs:
                   ) {
                       val hours = getElapsedMs(context, key) / 3600000.0
                       val formatted = String.format(Locale.US, "%.1f ч", hours)
-                      val dot = if (isActive) "  ●" else ""
-                      views.setTextViewText(tvId, "$label   $formatted$dot")
+                      views.setTextViewText(tvId, "$label  $formatted")
                       views.setTextColor(tvId, if (isActive) Color.parseColor("#E88CA8") else Color.parseColor("#ECEEF2"))
 
                       views.setTextViewText(btnId, if (isActive) "СТОП" else "СТАРТ")
-                      views.setTextColor(btnId, if (isActive) Color.parseColor("#F2A2A2") else Color.parseColor("#ECEEF2"))
+                      views.setTextColor(btnId, if (isActive) Color.parseColor("#E88CA8") else Color.parseColor("#ECEEF2"))
                       views.setInt(btnId, "setBackgroundResource", if (isActive) R.drawable.btn_stop_bg else R.drawable.btn_start_bg)
 
                       val toggleIntent = Intent(context, StudyWidgetProvider::class.java).apply {
@@ -404,146 +519,558 @@ jobs:
           }
           EOF
 
+          cat << 'EOF' > app/src/main/java/com/sava/egetracker/WaveFocusView.kt
+          package com.sava.egetracker
+
+          import android.animation.ValueAnimator
+          import android.content.Context
+          import android.graphics.Canvas
+          import android.graphics.Color
+          import android.graphics.LinearGradient
+          import android.graphics.Paint
+          import android.graphics.Path
+          import android.graphics.Shader
+          import android.graphics.Typeface
+          import android.view.View
+          import android.view.animation.LinearInterpolator
+          import kotlin.math.sin
+
+          class WaveFocusView(context: Context) : View(context) {
+
+              private var phase = 0f
+              var isRunning = false
+                  set(value) {
+                      field = value
+                      invalidate()
+                  }
+
+              private val wavePaintBack = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+              private val wavePaintFront = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+              private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  style = Paint.Style.STROKE
+                  strokeWidth = 2.5f
+                  color = Color.parseColor("#E88CA8")
+              }
+              private val watermarkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  color = Color.parseColor("#0AFFFFFF")
+                  textAlign = Paint.Align.CENTER
+                  typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                  letterSpacing = 0.24f
+              }
+
+              private val pathBack = Path()
+              private val pathFront = Path()
+
+              private val animator = ValueAnimator.ofFloat(0f, (Math.PI * 2).toFloat()).apply {
+                  duration = 3800L
+                  repeatCount = ValueAnimator.INFINITE
+                  interpolator = LinearInterpolator()
+                  addUpdateListener {
+                      phase = it.animatedValue as Float
+                      invalidate()
+                  }
+              }
+
+              override fun onAttachedToWindow() {
+                  super.onAttachedToWindow()
+                  animator.start()
+              }
+
+              override fun onDetachedFromWindow() {
+                  animator.cancel()
+                  super.onDetachedFromWindow()
+              }
+
+              override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+                  super.onSizeChanged(w, h, oldw, oldh)
+                  watermarkPaint.textSize = w * 0.20f
+                  wavePaintBack.shader = LinearGradient(
+                      0f, h * 0.72f, 0f, h.toFloat(),
+                      Color.parseColor("#20E88CA8"),
+                      Color.parseColor("#04E88CA8"),
+                      Shader.TileMode.CLAMP
+                  )
+                  wavePaintFront.shader = LinearGradient(
+                      0f, h * 0.78f, 0f, h.toFloat(),
+                      Color.parseColor("#38E88CA8"),
+                      Color.parseColor("#08E88CA8"),
+                      Shader.TileMode.CLAMP
+                  )
+              }
+
+              override fun onDraw(canvas: Canvas) {
+                  super.onDraw(canvas)
+                  val w = width.toFloat()
+                  val h = height.toFloat()
+
+                  val textY = h * 0.86f
+                  canvas.drawText("ФОКУС", w / 2f, textY, watermarkPaint)
+
+                  val baseLevel = if (isRunning) h * 0.81f else h * 0.87f
+                  val amp1 = if (isRunning) 28f else 12f
+                  val amp2 = if (isRunning) 20f else 8f
+
+                  pathBack.reset()
+                  pathBack.moveTo(0f, h)
+                  var x = 0f
+                  while (x <= w + 16f) {
+                      val y = baseLevel - 14f + sin((x / w) * Math.PI * 2.2 - phase * 0.8).toFloat() * amp2
+                      pathBack.lineTo(x, y)
+                      x += 16f
+                  }
+                  pathBack.lineTo(w, h)
+                  pathBack.close()
+                  canvas.drawPath(pathBack, wavePaintBack)
+
+                  pathFront.reset()
+                  val linePath = Path()
+                  pathFront.moveTo(0f, h)
+                  x = 0f
+                  var first = true
+                  while (x <= w + 12f) {
+                      val y = baseLevel + sin((x / w) * Math.PI * 1.8 + phase).toFloat() * amp1
+                      pathFront.lineTo(x, y)
+                      if (first) {
+                          linePath.moveTo(x, y)
+                          first = false
+                      } else {
+                          linePath.lineTo(x, y)
+                      }
+                      x += 12f
+                  }
+                  pathFront.lineTo(w, h)
+                  pathFront.close()
+                  canvas.drawPath(pathFront, wavePaintFront)
+
+                  linePaint.alpha = if (isRunning) 190 else 80
+                  canvas.drawPath(linePath, linePaint)
+              }
+          }
+          EOF
+
           cat << 'EOF' > app/src/main/java/com/sava/egetracker/MainActivity.kt
           package com.sava.egetracker
 
           import android.app.Activity
+          import android.app.AlertDialog
           import android.graphics.Color
           import android.graphics.Typeface
+          import android.graphics.drawable.GradientDrawable
           import android.os.Bundle
           import android.os.Handler
           import android.os.Looper
+          import android.os.SystemClock
           import android.text.InputType
           import android.view.Gravity
-          import android.widget.Button
+          import android.view.HapticFeedbackConstants
+          import android.view.View
           import android.widget.EditText
+          import android.widget.FrameLayout
           import android.widget.LinearLayout
+          import android.widget.ScrollView
           import android.widget.TextView
+          import java.time.LocalDate
+          import java.time.format.TextStyle
+          import java.time.temporal.ChronoUnit
           import java.util.Locale
+          import kotlin.math.roundToInt
 
           class MainActivity : Activity() {
 
               private val handler = Handler(Looper.getMainLooper())
-              private lateinit var tvStatus: TextView
-              private lateinit var etPhysics: EditText
-              private lateinit var etMath: EditText
-              private lateinit var etRussian: EditText
+              private lateinit var waveView: WaveFocusView
+
+              private lateinit var tvTotalHours: TextView
+              private lateinit var tvTodayHours: TextView
+              private lateinit var tvStreak: TextView
+              private lateinit var tvForecast: TextView
+              private lateinit var tvLiveSession: TextView
+
+              private val subjectCards = mutableMapOf<String, LinearLayout>()
+              private val subjectValues = mutableMapOf<String, TextView>()
+              private val subjectBars = mutableMapOf<String, View>()
+              private val dayBars = mutableListOf<View>()
+              private val dayLabels = mutableListOf<TextView>()
 
               private val ticker = object : Runnable {
                   override fun run() {
-                      refreshLive()
-                      StudyWidgetProvider.updateAllWidgets(this@MainActivity)
-                      handler.postDelayed(this, 1000)
+                      updateDashboard()
+                      handler.postDelayed(this, 500L)
                   }
               }
 
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
 
-                  val root = LinearLayout(this).apply {
-                      orientation = LinearLayout.VERTICAL
+                  val root = FrameLayout(this).apply {
                       setBackgroundColor(Color.parseColor("#0C0D0F"))
-                      setPadding(56, 80, 56, 56)
                   }
 
-                  val title = TextView(this).apply {
-                      text = "ПОДГОТОВКА ЕГЭ • ПРАВКА"
-                      setTextColor(Color.parseColor("#7C828D"))
-                      textSize = 13f
-                      setTypeface(null, Typeface.BOLD)
-                  }
-                  root.addView(title)
+                  waveView = WaveFocusView(this)
+                  root.addView(waveView, FrameLayout.LayoutParams(
+                      FrameLayout.LayoutParams.MATCH_PARENT,
+                      FrameLayout.LayoutParams.MATCH_PARENT
+                  ))
 
-                  tvStatus = TextView(this).apply {
+                  val scroll = ScrollView(this).apply {
+                      isVerticalScrollBarEnabled = false
+                  }
+
+                  val content = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(48, 64, 48, 180)
+                  }
+
+                  // Шапка: обратный отсчёт + кнопка правки
+                  val topBar = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                  }
+                  val daysLeft = ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.of(2027, 5, 24)).coerceAtLeast(0)
+                  val tvHeader = TextView(this).apply {
+                      text = "ЕГЭ 2027  •  ОСТАЛОСЬ $daysLeft ДН."
                       setTextColor(Color.parseColor("#E88CA8"))
-                      textSize = 18f
+                      textSize = 11f
+                      letterSpacing = 0.12f
                       setTypeface(null, Typeface.BOLD)
-                      setPadding(0, 28, 0, 40)
+                      layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                   }
-                  root.addView(tvStatus)
-
-                  etPhysics = addSubjectInput(root, "Физика (часы)")
-                  etMath = addSubjectInput(root, "Профмат (часы)")
-                  etRussian = addSubjectInput(root, "Русский (часы)")
-
-                  val btnSave = Button(this).apply {
-                      text = "СОХРАНИТЬ ИЗМЕНЕНИЯ"
-                      setBackgroundColor(Color.parseColor("#ECEEF2"))
-                      setTextColor(Color.parseColor("#0C0D0F"))
+                  val btnEdit = TextView(this).apply {
+                      text = "ПРАВКА"
+                      setTextColor(Color.parseColor("#7C828D"))
+                      textSize = 10f
+                      letterSpacing = 0.1f
                       setTypeface(null, Typeface.BOLD)
+                      setPadding(22, 12, 22, 12)
+                      background = makeCardBg("#15171C", "#282C35", 20f)
+                      setOnClickListener { showManualEditDialog() }
+                  }
+                  topBar.addView(tvHeader)
+                  topBar.addView(btnEdit)
+                  content.addView(topBar)
+
+                  // Сетка 2x2 с ключевыми метриками
+                  val row1 = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      setPadding(0, 28, 0, 0)
+                  }
+                  tvTotalHours = addMetricTile(row1, "ВСЕГО ЧАСОВ", "0.0 ч", false)
+                  tvTodayHours = addMetricTile(row1, "СЕГОДНЯ", "0.0 ч", true)
+                  content.addView(row1)
+
+                  val row2 = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      setPadding(0, 16, 0, 0)
+                  }
+                  tvStreak = addMetricTile(row2, "СЕРИЯ ДНЕЙ", "0 дн.", false)
+                  tvForecast = addMetricTile(row2, "ТЕМП К ЭКЗАМЕНУ", "0 ч", true)
+                  content.addView(row2)
+
+                  // Строка статуса активного таймера
+                  tvLiveSession = TextView(this).apply {
+                      text = "Таймер на паузе"
+                      setTextColor(Color.parseColor("#7C828D"))
+                      textSize = 12f
+                      letterSpacing = 0.06f
+                      setTypeface(null, Typeface.BOLD)
+                      setPadding(8, 32, 8, 12)
+                  }
+                  content.addView(tvLiveSession)
+
+                  // Карточки предметов с балансом и быстрым переключением
+                  addSubjectRow(content, "physics", "⚛  Физика")
+                  addSubjectRow(content, "math", "📐  Профмат")
+                  addSubjectRow(content, "russian", "✒  Русский")
+
+                  // Блок активности за последние 7 дней
+                  val weekCard = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(32, 28, 32, 28)
+                      background = makeCardBg("#121419", "#222630", 28f)
+                  }
+                  val weekLp = LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.MATCH_PARENT,
+                      LinearLayout.LayoutParams.WRAP_CONTENT
+                  ).apply { topMargin = 24 }
+
+                  val tvWeekTitle = TextView(this).apply {
+                      text = "РИТМ ЗА 7 ДНЕЙ"
+                      setTextColor(Color.parseColor("#7C828D"))
+                      textSize = 10f
+                      letterSpacing = 0.12f
+                      setTypeface(null, Typeface.BOLD)
+                      setPadding(0, 0, 0, 20)
+                  }
+                  weekCard.addView(tvWeekTitle)
+
+                  val barsRow = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.BOTTOM
+                      layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 130)
+                  }
+                  val labelsRow = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      setPadding(0, 10, 0, 0)
+                  }
+
+                  for (i in 6 downTo 0) {
+                      val col = LinearLayout(this).apply {
+                          orientation = LinearLayout.VERTICAL
+                          gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                          layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                      }
+                      val bar = View(this).apply {
+                          background = makeCardBg("#262B36", "#262B36", 12f)
+                          layoutParams = LinearLayout.LayoutParams(28, 16)
+                      }
+                      col.addView(bar)
+                      barsRow.addView(col)
+                      dayBars.add(bar)
+
+                      val lbl = TextView(this).apply {
+                          gravity = Gravity.CENTER
+                          textSize = 10f
+                          setTextColor(Color.parseColor("#7C828D"))
+                          layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                      }
+                      labelsRow.addView(lbl)
+                      dayLabels.add(lbl)
+                  }
+                  weekCard.addView(barsRow)
+                  weekCard.addView(labelsRow)
+                  content.addView(weekCard, weekLp)
+
+                  scroll.addView(content)
+                  root.addView(scroll)
+                  setContentView(root)
+              }
+
+              private fun addMetricTile(parent: LinearLayout, title: String, initial: String, addLeftMargin: Boolean): TextView {
+                  val tile = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(30, 24, 30, 24)
+                      background = makeCardBg("#121419", "#222630", 28f)
+                  }
+                  val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                      if (addLeftMargin) leftMargin = 16
+                  }
+                  val tvTitle = TextView(this).apply {
+                      text = title
+                      setTextColor(Color.parseColor("#7C828D"))
+                      textSize = 10f
+                      letterSpacing = 0.1f
+                      setTypeface(null, Typeface.BOLD)
+                  }
+                  val tvVal = TextView(this).apply {
+                      text = initial
+                      setTextColor(Color.parseColor("#ECEEF2"))
+                      textSize = 22f
+                      setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+                      setPadding(0, 8, 0, 0)
+                  }
+                  tile.addView(tvTitle)
+                  tile.addView(tvVal)
+                  parent.addView(tile, lp)
+                  return tvVal
+              }
+
+              private fun addSubjectRow(parent: LinearLayout, key: String, title: String) {
+                  val card = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(32, 26, 32, 26)
+                      background = makeCardBg("#121419", "#222630", 28f)
                       setOnClickListener {
-                          StudyWidgetProvider.stopCurrent(this@MainActivity)
-                          val prefs = getSharedPreferences(StudyWidgetProvider.PREFS, MODE_PRIVATE)
-                          val p = ((etPhysics.text.toString().toDoubleOrNull() ?: 0.0) * 3600000).toLong().coerceAtLeast(0L)
-                          val m = ((etMath.text.toString().toDoubleOrNull() ?: 0.0) * 3600000).toLong().coerceAtLeast(0L)
-                          val r = ((etRussian.text.toString().toDoubleOrNull() ?: 0.0) * 3600000).toLong().coerceAtLeast(0L)
-                          prefs.edit()
-                              .putLong("physics_ms", p)
-                              .putLong("math_ms", m)
-                              .putLong("russian_ms", r)
-                              .apply()
+                          it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                          StudyWidgetProvider.toggleSubject(this@MainActivity, key)
                           StudyWidgetProvider.updateAllWidgets(this@MainActivity)
-                          loadFields()
-                          refreshLive()
+                          updateDashboard()
                       }
                   }
                   val lp = LinearLayout.LayoutParams(
                       LinearLayout.LayoutParams.MATCH_PARENT,
                       LinearLayout.LayoutParams.WRAP_CONTENT
-                  ).apply { topMargin = 40 }
-                  root.addView(btnSave, lp)
+                  ).apply { topMargin = 14 }
 
-                  setContentView(root)
-                  loadFields()
-              }
-
-              private fun addSubjectInput(parent: LinearLayout, label: String): EditText {
-                  val row = LinearLayout(this).apply {
+                  val top = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
                       gravity = Gravity.CENTER_VERTICAL
-                      setPadding(0, 18, 0, 18)
                   }
-                  val tv = TextView(this).apply {
-                      text = label
+                  val tvName = TextView(this).apply {
+                      text = title
                       setTextColor(Color.parseColor("#ECEEF2"))
-                      textSize = 16f
+                      textSize = 15f
+                      setTypeface(null, Typeface.BOLD)
                       layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                   }
-                  val et = EditText(this).apply {
-                      inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-                      setTextColor(Color.parseColor("#ECEEF2"))
-                      setBackgroundColor(Color.parseColor("#14161A"))
-                      setPadding(28, 20, 28, 20)
-                      gravity = Gravity.END
-                      minWidth = 220
+                  val tvVal = TextView(this).apply {
+                      text = "0.0 ч  (0%)"
+                      setTextColor(Color.parseColor("#9AA0AB"))
+                      textSize = 13f
+                      setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
                   }
-                  row.addView(tv)
-                  row.addView(et)
-                  parent.addView(row)
-                  return et
+                  top.addView(tvName)
+                  top.addView(tvVal)
+                  card.addView(top)
+
+                  // Прогресс-бар доли предмета
+                  val barTrack = FrameLayout(this).apply {
+                      background = makeCardBg("#1D2028", "#1D2028", 8f)
+                  }
+                  val trackLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 10).apply {
+                      topMargin = 16
+                  }
+                  val barFill = View(this).apply {
+                      background = makeCardBg("#E88CA8", "#E88CA8", 8f)
+                      layoutParams = FrameLayout.LayoutParams(10, FrameLayout.LayoutParams.MATCH_PARENT)
+                  }
+                  barTrack.addView(barFill)
+                  card.addView(barTrack, trackLp)
+
+                  parent.addView(card, lp)
+                  subjectCards[key] = card
+                  subjectValues[key] = tvVal
+                  subjectBars[key] = barFill
               }
 
-              private fun loadFields() {
-                  etPhysics.setText(String.format(Locale.US, "%.1f", StudyWidgetProvider.getElapsedMs(this, "physics") / 3600000.0))
-                  etMath.setText(String.format(Locale.US, "%.1f", StudyWidgetProvider.getElapsedMs(this, "math") / 3600000.0))
-                  etRussian.setText(String.format(Locale.US, "%.1f", StudyWidgetProvider.getElapsedMs(this, "russian") / 3600000.0))
+              private fun makeCardBg(fillHex: String, strokeHex: String, radius: Float): GradientDrawable {
+                  return GradientDrawable().apply {
+                      setColor(Color.parseColor(fillHex))
+                      setStroke(2, Color.parseColor(strokeHex))
+                      cornerRadius = radius
+                  }
               }
 
-              private fun refreshLive() {
+              private fun updateDashboard() {
                   val prefs = getSharedPreferences(StudyWidgetProvider.PREFS, MODE_PRIVATE)
                   val active = prefs.getString("active_subject", null)
-                  val name = when (active) {
-                      "physics" -> "Физика"
-                      "math" -> "Профмат"
-                      "russian" -> "Русский"
-                      else -> null
+                  val startedAt = prefs.getLong("started_at", 0L)
+
+                  waveView.isRunning = (active != null)
+
+                  val pMs = StudyWidgetProvider.getElapsedMs(this, "physics")
+                  val mMs = StudyWidgetProvider.getElapsedMs(this, "math")
+                  val rMs = StudyWidgetProvider.getElapsedMs(this, "russian")
+                  val totalMs = pMs + mMs + rMs
+                  val totalH = totalMs / 3600000.0
+                  val todayH = StudyWidgetProvider.getTodayTotalMs(this) / 3600000.0
+
+                  tvTotalHours.text = String.format(Locale.US, "%.1f ч", totalH)
+                  tvTodayHours.text = String.format(Locale.US, "%.1f ч", todayH)
+                  tvStreak.text = "${StudyWidgetProvider.getStreakDays(this)} дн."
+
+                  // Прогноз к экзамену по среднему темпу за 7 дней
+                  var weekMs = 0L
+                  val today = LocalDate.now()
+                  for (i in 0..6) {
+                      weekMs += StudyWidgetProvider.getDayMs(this, today.minusDays(i.toLong()))
                   }
-                  tvStatus.text = if (name != null) "Идёт таймер: $name" else "Таймер на паузе"
+                  val avgDailyH = (weekMs / 7.0) / 3600000.0
+                  val daysLeft = ChronoUnit.DAYS.between(today, LocalDate.of(2027, 5, 24)).coerceAtLeast(0)
+                  val projectedTotal = (totalH + avgDailyH * daysLeft).roundToInt()
+                  tvForecast.text = "~$projectedTotal ч"
+
+                  if (active != null && startedAt > 0L) {
+                      val secTotal = ((SystemClock.elapsedRealtime() - startedAt) / 1000).coerceAtLeast(0L)
+                      val h = secTotal / 3600
+                      val m = (secTotal % 3600) / 60
+                      val s = secTotal % 60
+                      val subjName = when (active) {
+                          "physics" -> "Физика"
+                          "math" -> "Профмат"
+                          "russian" -> "Русский"
+                          else -> ""
+                      }
+                      tvLiveSession.text = String.format(Locale.US, "●  %s — %02d:%02d:%02d", subjName, h, m, s)
+                      tvLiveSession.setTextColor(Color.parseColor("#E88CA8"))
+                  } else {
+                      tvLiveSession.text = "Нажми на предмет ниже или на виджет для старта"
+                      tvLiveSession.setTextColor(Color.parseColor("#7C828D"))
+                  }
+
+                  val mapMs = mapOf("physics" to pMs, "math" to mMs, "russian" to rMs)
+                  for ((key, ms) in mapMs) {
+                      val isCurrent = (key == active)
+                      val h = ms / 3600000.0
+                      val pct = if (totalMs > 0) ((ms * 100.0) / totalMs).roundToInt() else 0
+                      subjectValues[key]?.text = String.format(Locale.US, "%.1f ч  (%d%%)", h, pct)
+                      subjectValues[key]?.setTextColor(
+                          if (isCurrent) Color.parseColor("#E88CA8") else Color.parseColor("#9AA0AB")
+                      )
+                      subjectCards[key]?.background = if (isCurrent) {
+                          makeCardBg("#211419", "#E88CA8", 28f)
+                      } else {
+                          makeCardBg("#121419", "#222630", 28f)
+                      }
+                      val fill = subjectBars[key]
+                      val parentWidth = (fill?.parent as? View)?.width ?: 0
+                      if (fill != null && parentWidth > 0) {
+                          val targetW = ((parentWidth * (pct / 100f)).roundToInt()).coerceAtLeast(10)
+                          if (fill.layoutParams.width != targetW) {
+                              fill.layoutParams.width = targetW
+                              fill.requestLayout()
+                          }
+                      }
+                  }
+
+                  // Столбцы за последние 7 дней
+                  val dayValues = (6 downTo 0).map { StudyWidgetProvider.getDayMs(this, today.minusDays(it.toLong())) }
+                  val maxDay = (dayValues.maxOrNull() ?: 1L).coerceAtLeast(3600_000L)
+                  for (idx in 0..6) {
+                      val d = today.minusDays((6 - idx).toLong())
+                      val ratio = (dayValues[idx].toFloat() / maxDay.toFloat()).coerceIn(0.12f, 1f)
+                      val bar = dayBars[idx]
+                      val hPx = (120 * ratio).roundToInt()
+                      if (bar.layoutParams.height != hPx) {
+                          bar.layoutParams.height = hPx
+                          bar.requestLayout()
+                      }
+                      val isToday = (idx == 6)
+                      bar.background = if (dayValues[idx] > 0L) {
+                          makeCardBg(if (isToday) "#E88CA8" else "#6E4B58", "#E88CA8", 10f)
+                      } else {
+                          makeCardBg("#1E222B", "#1E222B", 10f)
+                      }
+                      dayLabels[idx].text = d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale("ru")).uppercase()
+                      dayLabels[idx].setTextColor(if (isToday) Color.parseColor("#ECEEF2") else Color.parseColor("#7C828D"))
+                  }
+              }
+
+              private fun showManualEditDialog() {
+                  val box = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(48, 24, 48, 12)
+                  }
+                  fun makeInput(hint: String, key: String): EditText {
+                      return EditText(this).apply {
+                          this.hint = hint
+                          inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                          setText(String.format(Locale.US, "%.1f", StudyWidgetProvider.getElapsedMs(this@MainActivity, key) / 3600000.0))
+                      }.also { box.addView(it) }
+                  }
+                  val etP = makeInput("Физика (часы)", "physics")
+                  val etM = makeInput("Профмат (часы)", "math")
+                  val etR = makeInput("Русский (часы)", "russian")
+
+                  AlertDialog.Builder(this)
+                      .setTitle("Коррекция часов")
+                      .setView(box)
+                      .setPositiveButton("Сохранить") { _, _ ->
+                          StudyWidgetProvider.stopCurrent(this)
+                          val prefs = getSharedPreferences(StudyWidgetProvider.PREFS, MODE_PRIVATE)
+                          prefs.edit()
+                              .putLong("physics_ms", ((etP.text.toString().toDoubleOrNull() ?: 0.0) * 3600000).toLong().coerceAtLeast(0L))
+                              .putLong("math_ms", ((etM.text.toString().toDoubleOrNull() ?: 0.0) * 3600000).toLong().coerceAtLeast(0L))
+                              .putLong("russian_ms", ((etR.text.toString().toDoubleOrNull() ?: 0.0) * 3600000).toLong().coerceAtLeast(0L))
+                              .apply()
+                          StudyWidgetProvider.updateAllWidgets(this)
+                          updateDashboard()
+                      }
+                      .setNegativeButton("Отмена", null)
+                      .show()
               }
 
               override fun onResume() {
                   super.onResume()
-                  loadFields()
                   handler.post(ticker)
               }
 
