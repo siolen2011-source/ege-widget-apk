@@ -61,8 +61,8 @@ jobs:
                   applicationId = "com.sava.egetracker"
                   minSdk = 26
                   targetSdk = 34
-                  versionCode = 3
-                  versionName = "3.0"
+                  versionCode = 4
+                  versionName = "4.0"
               }
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
@@ -81,6 +81,7 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.VIBRATE" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
               <application
                   android:allowBackup="true"
                   android:label="ЕГЭ Трекер"
@@ -100,6 +101,7 @@ jobs:
                       <intent-filter>
                           <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                           <action android:name="com.sava.egetracker.ACTION_TOGGLE" />
+                          <action android:name="com.sava.egetracker.ACTION_STOP" />
                       </intent-filter>
                       <meta-data
                           android:name="android.appwidget.provider"
@@ -143,7 +145,7 @@ jobs:
           cat << 'EOF' > app/src/main/res/drawable/btn_stop_bg.xml
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android">
-              <solid android:color="#2D1920" />
+              <solid android:color="#261C22" />
               <stroke android:width="1dp" android:color="#E88CA8" />
               <corners android:radius="10dp" />
           </shape>
@@ -158,14 +160,16 @@ jobs:
               android:background="@drawable/widget_bg">
 
               <TextView
+                  android:id="@+id/tv_widget_focus_bg"
                   android:layout_width="match_parent"
                   android:layout_height="match_parent"
                   android:gravity="center"
-                  android:letterSpacing="0.18"
-                  android:text="ФОКУС"
-                  android:textColor="#0FFFFFFF"
+                  android:letterSpacing="0.22"
+                  android:text="FOCUS"
+                  android:textColor="#12FFFFFF"
                   android:textSize="44sp"
-                  android:textStyle="bold" />
+                  android:textStyle="bold"
+                  android:visibility="gone" />
 
               <LinearLayout
                   android:layout_width="match_parent"
@@ -207,7 +211,7 @@ jobs:
                           android:layout_height="wrap_content"
                           android:letterSpacing="0.06"
                           android:text="ДО ЕГЭ: —"
-                          android:textColor="#E88CA8"
+                          android:textColor="#9AA0AB"
                           android:textSize="10sp"
                           android:textStyle="bold" />
                   </LinearLayout>
@@ -309,6 +313,8 @@ jobs:
           cat << 'EOF' > app/src/main/java/com/sava/egetracker/StudyWidgetProvider.kt
           package com.sava.egetracker
 
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
           import android.app.PendingIntent
           import android.appwidget.AppWidgetManager
           import android.appwidget.AppWidgetProvider
@@ -316,9 +322,11 @@ jobs:
           import android.content.Context
           import android.content.Intent
           import android.graphics.Color
+          import android.os.Build
           import android.os.SystemClock
           import android.view.View
           import android.widget.RemoteViews
+          import androidx.core.app.NotificationCompat
           import java.time.LocalDate
           import java.time.temporal.ChronoUnit
           import java.util.Locale
@@ -333,28 +341,55 @@ jobs:
 
               override fun onReceive(context: Context, intent: Intent) {
                   super.onReceive(context, intent)
-                  if (intent.action == ACTION_TOGGLE) {
-                      val subject = intent.getStringExtra("subject") ?: return
-                      toggleSubject(context, subject)
-                      updateAllWidgets(context)
+                  when (intent.action) {
+                      ACTION_TOGGLE -> {
+                          val subject = intent.getStringExtra("subject") ?: return
+                          toggleSubject(context, subject)
+                          updateAllWidgets(context)
+                      }
+                      ACTION_STOP -> {
+                          stopCurrent(context)
+                          updateAllWidgets(context)
+                      }
                   }
               }
 
               companion object {
                   const val PREFS = "ege_widget_prefs"
                   const val ACTION_TOGGLE = "com.sava.egetracker.ACTION_TOGGLE"
+                  const val ACTION_STOP = "com.sava.egetracker.ACTION_STOP"
+                  const val CHANNEL_ID = "ege_focus_channel"
+                  const val NOTIF_ID = 2027
+
+                  fun colorHexFor(subject: String?): String = when (subject) {
+                      "physics" -> "#E88CA8"
+                      "math" -> "#7EB6D9"
+                      "russian" -> "#88C9A1"
+                      else -> "#E88CA8"
+                  }
+
+                  fun titleFor(subject: String?): String = when (subject) {
+                      "physics" -> "Физика"
+                      "math" -> "Профмат"
+                      "russian" -> "Русский"
+                      else -> ""
+                  }
 
                   private fun checkDayReset(context: Context) {
                       val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                      val today = LocalDate.now()
-                      val todayStr = today.toString()
+                      val todayStr = LocalDate.now().toString()
                       val savedDay = prefs.getString("saved_day", null)
                       if (savedDay != todayStr) {
                           if (savedDay != null) {
-                              val prevTotal = prefs.getLong("today_physics_ms", 0L) +
-                                              prefs.getLong("today_math_ms", 0L) +
-                                              prefs.getLong("today_russian_ms", 0L)
-                              prefs.edit().putLong("day_log_$savedDay", prevTotal).apply()
+                              val p = prefs.getLong("today_physics_ms", 0L)
+                              val m = prefs.getLong("today_math_ms", 0L)
+                              val r = prefs.getLong("today_russian_ms", 0L)
+                              prefs.edit()
+                                  .putLong("day_log_$savedDay", p + m + r)
+                                  .putLong("day_physics_$savedDay", p)
+                                  .putLong("day_math_$savedDay", m)
+                                  .putLong("day_russian_$savedDay", r)
+                                  .apply()
                           }
                           prefs.edit()
                               .putString("saved_day", todayStr)
@@ -377,32 +412,62 @@ jobs:
                       return total
                   }
 
-                  fun getTodayTotalMs(context: Context): Long {
+                  fun getTodaySubjectMs(context: Context, subject: String): Long {
                       checkDayReset(context)
                       val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                      var sum = prefs.getLong("today_physics_ms", 0L) +
-                                prefs.getLong("today_math_ms", 0L) +
-                                prefs.getLong("today_russian_ms", 0L)
+                      var total = prefs.getLong("today_${subject}_ms", 0L)
                       val active = prefs.getString("active_subject", null)
                       val startedAt = prefs.getLong("started_at", 0L)
-                      if (active != null && startedAt > 0L) {
+                      if (active == subject && startedAt > 0L) {
                           val now = SystemClock.elapsedRealtime()
-                          if (now >= startedAt) sum += (now - startedAt)
+                          if (now >= startedAt) total += (now - startedAt)
                       }
-                      return sum
+                      return total
+                  }
+
+                  fun getTodayTotalMs(context: Context): Long {
+                      return getTodaySubjectMs(context, "physics") +
+                             getTodaySubjectMs(context, "math") +
+                             getTodaySubjectMs(context, "russian")
+                  }
+
+                  fun getDaySubjectMs(context: Context, date: LocalDate, subject: String): Long {
+                      checkDayReset(context)
+                      if (date == LocalDate.now()) return getTodaySubjectMs(context, subject)
+                      val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                      return prefs.getLong("day_${subject}_${date}", 0L)
                   }
 
                   fun getDayMs(context: Context, date: LocalDate): Long {
                       checkDayReset(context)
                       if (date == LocalDate.now()) return getTodayTotalMs(context)
                       val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                      return prefs.getLong("day_log_${date}", 0L)
+                      val sumParts = prefs.getLong("day_physics_${date}", 0L) +
+                                     prefs.getLong("day_math_${date}", 0L) +
+                                     prefs.getLong("day_russian_${date}", 0L)
+                      return maxOf(sumParts, prefs.getLong("day_log_${date}", 0L))
+                  }
+
+                  fun getBestSessionMs(context: Context): Long {
+                      val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                      var best = prefs.getLong("best_session_ms", 0L)
+                      val active = prefs.getString("active_subject", null)
+                      val startedAt = prefs.getLong("started_at", 0L)
+                      if (active != null && startedAt > 0L) {
+                          val cur = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
+                          if (cur > best) best = cur
+                      }
+                      return best
+                  }
+
+                  fun getDailyGoalHours(context: Context): Float {
+                      return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                          .getFloat("daily_goal_hours", 3.0f)
                   }
 
                   fun getStreakDays(context: Context): Int {
                       var streak = 0
                       var cursor = LocalDate.now()
-                      // Если сегодня ещё < 15 мин, проверяем со вчерашнего дня
                       if (getDayMs(context, cursor) < 900_000L) {
                           cursor = cursor.minusDays(1)
                       }
@@ -424,10 +489,13 @@ jobs:
                           val delta = if (now >= startedAt) (now - startedAt) else 0L
                           editor.putLong("${active}_ms", prefs.getLong("${active}_ms", 0L) + delta)
                           editor.putLong("today_${active}_ms", prefs.getLong("today_${active}_ms", 0L) + delta)
+                          val prevBest = prefs.getLong("best_session_ms", 0L)
+                          if (delta > prevBest) editor.putLong("best_session_ms", delta)
                       }
                       editor.remove("active_subject")
                       editor.remove("started_at")
                       editor.apply()
+                      cancelNotification(context)
                   }
 
                   fun toggleSubject(context: Context, subject: String) {
@@ -441,7 +509,42 @@ jobs:
                               .putString("active_subject", subject)
                               .putLong("started_at", SystemClock.elapsedRealtime())
                               .apply()
+                          showRunningNotification(context, subject)
                       }
+                  }
+
+                  private fun showRunningNotification(context: Context, subject: String) {
+                      val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                          val ch = NotificationChannel(CHANNEL_ID, "Активный таймер", NotificationManager.IMPORTANCE_LOW)
+                          nm.createNotificationChannel(ch)
+                      }
+                      val openIntent = PendingIntent.getActivity(
+                          context, 10, Intent(context, MainActivity::class.java),
+                          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                      )
+                      val stopIntent = PendingIntent.getBroadcast(
+                          context, 11, Intent(context, StudyWidgetProvider::class.java).apply { action = ACTION_STOP },
+                          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                      )
+                      val notif = NotificationCompat.Builder(context, CHANNEL_ID)
+                          .setSmallIcon(android.R.drawable.ic_media_play)
+                          .setContentTitle("FOCUS • ${titleFor(subject)}")
+                          .setContentText("Таймер запущен. Нажми СТОП, чтобы завершить подход.")
+                          .setUsesChronometer(true)
+                          .setWhen(System.currentTimeMillis())
+                          .setOngoing(true)
+                          .setContentIntent(openIntent)
+                          .addAction(android.R.drawable.ic_media_pause, "СТОП", stopIntent)
+                          .build()
+                      try {
+                          nm.notify(NOTIF_ID, notif)
+                      } catch (_: SecurityException) {}
+                  }
+
+                  private fun cancelNotification(context: Context) {
+                      val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                      nm.cancel(NOTIF_ID)
                   }
 
                   fun updateAllWidgets(context: Context) {
@@ -465,9 +568,12 @@ jobs:
                       views.setTextViewText(R.id.tv_ege_days, "ДО ЕГЭ: $daysLeft ДН.")
 
                       if (active != null && startedAt > 0L) {
+                          views.setViewVisibility(R.id.tv_widget_focus_bg, View.VISIBLE)
                           views.setViewVisibility(R.id.chrono_live, View.VISIBLE)
+                          views.setTextColor(R.id.chrono_live, Color.parseColor(colorHexFor(active)))
                           views.setChronometer(R.id.chrono_live, startedAt, "● %s", true)
                       } else {
+                          views.setViewVisibility(R.id.tv_widget_focus_bg, View.GONE)
                           views.setChronometer(R.id.chrono_live, SystemClock.elapsedRealtime(), null, false)
                           views.setViewVisibility(R.id.chrono_live, View.GONE)
                       }
@@ -496,13 +602,14 @@ jobs:
                       isActive: Boolean,
                       reqCode: Int
                   ) {
+                      val accent = Color.parseColor(colorHexFor(key))
                       val hours = getElapsedMs(context, key) / 3600000.0
                       val formatted = String.format(Locale.US, "%.1f ч", hours)
                       views.setTextViewText(tvId, "$label  $formatted")
-                      views.setTextColor(tvId, if (isActive) Color.parseColor("#E88CA8") else Color.parseColor("#ECEEF2"))
+                      views.setTextColor(tvId, if (isActive) accent else Color.parseColor("#ECEEF2"))
 
                       views.setTextViewText(btnId, if (isActive) "СТОП" else "СТАРТ")
-                      views.setTextColor(btnId, if (isActive) Color.parseColor("#E88CA8") else Color.parseColor("#ECEEF2"))
+                      views.setTextColor(btnId, if (isActive) accent else Color.parseColor("#ECEEF2"))
                       views.setInt(btnId, "setBackgroundResource", if (isActive) R.drawable.btn_stop_bg else R.drawable.btn_start_bg)
 
                       val toggleIntent = Intent(context, StudyWidgetProvider::class.java).apply {
@@ -526,48 +633,53 @@ jobs:
           import android.content.Context
           import android.graphics.Canvas
           import android.graphics.Color
-          import android.graphics.LinearGradient
           import android.graphics.Paint
           import android.graphics.Path
-          import android.graphics.Shader
           import android.graphics.Typeface
           import android.view.View
           import android.view.animation.LinearInterpolator
+          import kotlin.math.cos
           import kotlin.math.sin
 
           class WaveFocusView(context: Context) : View(context) {
 
               private var phase = 0f
+              private var appearAlpha = 0f
               var isRunning = false
-                  set(value) {
-                      field = value
-                      invalidate()
-                  }
+              var accentColor = Color.parseColor("#E88CA8")
 
-              private val wavePaintBack = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-              private val wavePaintFront = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-              private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+              private val ringFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+              private val ringStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                   style = Paint.Style.STROKE
-                  strokeWidth = 2.5f
-                  color = Color.parseColor("#E88CA8")
+                  strokeWidth = 3f
+              }
+              private val outerWavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  style = Paint.Style.STROKE
+                  strokeWidth = 2f
               }
               private val watermarkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                  color = Color.parseColor("#0AFFFFFF")
                   textAlign = Paint.Align.CENTER
                   typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                  letterSpacing = 0.24f
+                  letterSpacing = 0.28f
               }
 
-              private val pathBack = Path()
-              private val pathFront = Path()
+              private val circlePath = Path()
+              private val outerPath = Path()
 
               private val animator = ValueAnimator.ofFloat(0f, (Math.PI * 2).toFloat()).apply {
-                  duration = 3800L
+                  duration = 3600L
                   repeatCount = ValueAnimator.INFINITE
                   interpolator = LinearInterpolator()
                   addUpdateListener {
                       phase = it.animatedValue as Float
-                      invalidate()
+                      appearAlpha = if (isRunning) {
+                          (appearAlpha + 0.04f).coerceAtMost(1f)
+                      } else {
+                          (appearAlpha - 0.05f).coerceAtLeast(0f)
+                      }
+                      if (appearAlpha > 0f || isRunning) {
+                          invalidate()
+                      }
                   }
               }
 
@@ -583,67 +695,58 @@ jobs:
 
               override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
                   super.onSizeChanged(w, h, oldw, oldh)
-                  watermarkPaint.textSize = w * 0.20f
-                  wavePaintBack.shader = LinearGradient(
-                      0f, h * 0.72f, 0f, h.toFloat(),
-                      Color.parseColor("#20E88CA8"),
-                      Color.parseColor("#04E88CA8"),
-                      Shader.TileMode.CLAMP
-                  )
-                  wavePaintFront.shader = LinearGradient(
-                      0f, h * 0.78f, 0f, h.toFloat(),
-                      Color.parseColor("#38E88CA8"),
-                      Color.parseColor("#08E88CA8"),
-                      Shader.TileMode.CLAMP
-                  )
+                  watermarkPaint.textSize = w * 0.19f
               }
 
               override fun onDraw(canvas: Canvas) {
                   super.onDraw(canvas)
+                  if (appearAlpha <= 0.01f) return
+
                   val w = width.toFloat()
                   val h = height.toFloat()
+                  val cx = w / 2f
+                  val cy = h * 0.36f
+                  val baseR = w * 0.34f
 
-                  val textY = h * 0.86f
-                  canvas.drawText("ФОКУС", w / 2f, textY, watermarkPaint)
+                  // Полупрозрачная надпись FOCUS на заднем плане (только при активном таймере)
+                  watermarkPaint.color = Color.WHITE
+                  watermarkPaint.alpha = (18 * appearAlpha).toInt()
+                  val textY = cy - (watermarkPaint.descent() + watermarkPaint.ascent()) / 2f
+                  canvas.drawText("FOCUS", cx, textY, watermarkPaint)
 
-                  val baseLevel = if (isRunning) h * 0.81f else h * 0.87f
-                  val amp1 = if (isRunning) 28f else 12f
-                  val amp2 = if (isRunning) 20f else 8f
+                  // Внутренняя круговая волна (органический контур из 72 точек)
+                  circlePath.reset()
+                  outerPath.reset()
+                  val steps = 72
+                  for (i in 0..steps) {
+                      val angle = (i.toDouble() / steps) * Math.PI * 2.0
+                      val ripple1 = sin(angle * 3.0 + phase).toFloat() * 14f +
+                                    cos(angle * 5.0 - phase * 1.4).toFloat() * 8f
+                      val r1 = baseR + ripple1 * appearAlpha
+                      val x1 = cx + cos(angle).toFloat() * r1
+                      val y1 = cy + sin(angle).toFloat() * r1
+                      if (i == 0) circlePath.moveTo(x1, y1) else circlePath.lineTo(x1, y1)
 
-                  pathBack.reset()
-                  pathBack.moveTo(0f, h)
-                  var x = 0f
-                  while (x <= w + 16f) {
-                      val y = baseLevel - 14f + sin((x / w) * Math.PI * 2.2 - phase * 0.8).toFloat() * amp2
-                      pathBack.lineTo(x, y)
-                      x += 16f
+                      val ripple2 = cos(angle * 4.0 - phase * 0.9).toFloat() * 18f
+                      val r2 = baseR + 26f + ripple2 * appearAlpha
+                      val x2 = cx + cos(angle).toFloat() * r2
+                      val y2 = cy + sin(angle).toFloat() * r2
+                      if (i == 0) outerPath.moveTo(x2, y2) else outerPath.lineTo(x2, y2)
                   }
-                  pathBack.lineTo(w, h)
-                  pathBack.close()
-                  canvas.drawPath(pathBack, wavePaintBack)
+                  circlePath.close()
+                  outerPath.close()
 
-                  pathFront.reset()
-                  val linePath = Path()
-                  pathFront.moveTo(0f, h)
-                  x = 0f
-                  var first = true
-                  while (x <= w + 12f) {
-                      val y = baseLevel + sin((x / w) * Math.PI * 1.8 + phase).toFloat() * amp1
-                      pathFront.lineTo(x, y)
-                      if (first) {
-                          linePath.moveTo(x, y)
-                          first = false
-                      } else {
-                          linePath.lineTo(x, y)
-                      }
-                      x += 12f
-                  }
-                  pathFront.lineTo(w, h)
-                  pathFront.close()
-                  canvas.drawPath(pathFront, wavePaintFront)
+                  ringFillPaint.color = accentColor
+                  ringFillPaint.alpha = (22 * appearAlpha).toInt()
+                  canvas.drawPath(circlePath, ringFillPaint)
 
-                  linePaint.alpha = if (isRunning) 190 else 80
-                  canvas.drawPath(linePath, linePaint)
+                  ringStrokePaint.color = accentColor
+                  ringStrokePaint.alpha = (150 * appearAlpha).toInt()
+                  canvas.drawPath(circlePath, ringStrokePaint)
+
+                  outerWavePaint.color = accentColor
+                  outerWavePaint.alpha = (65 * appearAlpha).toInt()
+                  canvas.drawPath(outerPath, outerWavePaint)
               }
           }
           EOF
@@ -651,11 +754,14 @@ jobs:
           cat << 'EOF' > app/src/main/java/com/sava/egetracker/MainActivity.kt
           package com.sava.egetracker
 
+          import android.Manifest
           import android.app.Activity
           import android.app.AlertDialog
+          import android.content.pm.PackageManager
           import android.graphics.Color
           import android.graphics.Typeface
           import android.graphics.drawable.GradientDrawable
+          import android.os.Build
           import android.os.Bundle
           import android.os.Handler
           import android.os.Looper
@@ -681,26 +787,45 @@ jobs:
               private lateinit var waveView: WaveFocusView
 
               private lateinit var tvTotalHours: TextView
-              private lateinit var tvTodayHours: TextView
+              private lateinit var tvTodayGoal: TextView
+              private lateinit var goalBarFill: View
               private lateinit var tvStreak: TextView
               private lateinit var tvForecast: TextView
+              private lateinit var tvBestSession: TextView
               private lateinit var tvLiveSession: TextView
+
+              // Фильтры ритма: mode = "week" | "day", subjectFilter = "all" | "physics" | "math" | "russian"
+              private var rhythmMode = "week"
+              private var subjectFilter = "all"
+              private lateinit var btnModeWeek: TextView
+              private lateinit var btnModeDay: TextView
+              private val filterChips = mutableMapOf<String, TextView>()
+              private lateinit var weekBarsContainer: LinearLayout
+              private lateinit var dayDetailContainer: LinearLayout
 
               private val subjectCards = mutableMapOf<String, LinearLayout>()
               private val subjectValues = mutableMapOf<String, TextView>()
               private val subjectBars = mutableMapOf<String, View>()
+
               private val dayBars = mutableListOf<View>()
               private val dayLabels = mutableListOf<TextView>()
+              private val daySubjText = mutableMapOf<String, TextView>()
+              private val daySubjBar = mutableMapOf<String, View>()
 
               private val ticker = object : Runnable {
                   override fun run() {
                       updateDashboard()
-                      handler.postDelayed(this, 500L)
+                      handler.postDelayed(this, 250L)
                   }
               }
 
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
+
+                  if (Build.VERSION.SDK_INT >= 33 &&
+                      checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                      requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
+                  }
 
                   val root = FrameLayout(this).apply {
                       setBackgroundColor(Color.parseColor("#0C0D0F"))
@@ -712,16 +837,13 @@ jobs:
                       FrameLayout.LayoutParams.MATCH_PARENT
                   ))
 
-                  val scroll = ScrollView(this).apply {
-                      isVerticalScrollBarEnabled = false
-                  }
-
+                  val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
                   val content = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
-                      setPadding(48, 64, 48, 180)
+                      setPadding(46, 60, 46, 90)
                   }
 
-                  // Шапка: обратный отсчёт + кнопка правки
+                  // Шапка
                   val topBar = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
                       gravity = Gravity.CENTER_VERTICAL
@@ -729,14 +851,14 @@ jobs:
                   val daysLeft = ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.of(2027, 5, 24)).coerceAtLeast(0)
                   val tvHeader = TextView(this).apply {
                       text = "ЕГЭ 2027  •  ОСТАЛОСЬ $daysLeft ДН."
-                      setTextColor(Color.parseColor("#E88CA8"))
+                      setTextColor(Color.parseColor("#9AA0AB"))
                       textSize = 11f
                       letterSpacing = 0.12f
                       setTypeface(null, Typeface.BOLD)
                       layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                   }
                   val btnEdit = TextView(this).apply {
-                      text = "ПРАВКА"
+                      text = "НАСТРОЙКИ"
                       setTextColor(Color.parseColor("#7C828D"))
                       textSize = 10f
                       letterSpacing = 0.1f
@@ -749,60 +871,129 @@ jobs:
                   topBar.addView(btnEdit)
                   content.addView(topBar)
 
-                  // Сетка 2x2 с ключевыми метриками
+                  // Карточка дневной цели с прогрессом
+                  val goalCard = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(30, 24, 30, 24)
+                      background = makeCardBg("#121419", "#222630", 26f)
+                  }
+                  val goalLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                      topMargin = 22
+                  }
+                  val goalTop = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                  }
+                  val tvGoalLabel = TextView(this).apply {
+                      text = "ЦЕЛЬ НА СЕГОДНЯ"
+                      setTextColor(Color.parseColor("#7C828D"))
+                      textSize = 10f
+                      letterSpacing = 0.1f
+                      setTypeface(null, Typeface.BOLD)
+                      layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                  }
+                  tvTodayGoal = TextView(this).apply {
+                      text = "0.0 / 3.0 ч (0%)"
+                      setTextColor(Color.parseColor("#ECEEF2"))
+                      textSize = 12f
+                      setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+                  }
+                  goalTop.addView(tvGoalLabel)
+                  goalTop.addView(tvTodayGoal)
+                  goalCard.addView(goalTop)
+
+                  val goalTrack = FrameLayout(this).apply {
+                      background = makeCardBg("#1C1F27", "#1C1F27", 8f)
+                  }
+                  goalBarFill = View(this).apply {
+                      background = makeCardBg("#E88CA8", "#E88CA8", 8f)
+                      layoutParams = FrameLayout.LayoutParams(10, FrameLayout.LayoutParams.MATCH_PARENT)
+                  }
+                  goalTrack.addView(goalBarFill)
+                  goalCard.addView(goalTrack, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 10).apply { topMargin = 14 })
+                  content.addView(goalCard, goalLp)
+
+                  // Сетка метрик 2x2
                   val row1 = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
-                      setPadding(0, 28, 0, 0)
+                      setPadding(0, 14, 0, 0)
                   }
                   tvTotalHours = addMetricTile(row1, "ВСЕГО ЧАСОВ", "0.0 ч", false)
-                  tvTodayHours = addMetricTile(row1, "СЕГОДНЯ", "0.0 ч", true)
+                  tvStreak = addMetricTile(row1, "СЕРИЯ ДНЕЙ", "0 дн.", true)
                   content.addView(row1)
 
                   val row2 = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
-                      setPadding(0, 16, 0, 0)
+                      setPadding(0, 14, 0, 0)
                   }
-                  tvStreak = addMetricTile(row2, "СЕРИЯ ДНЕЙ", "0 дн.", false)
-                  tvForecast = addMetricTile(row2, "ТЕМП К ЭКЗАМЕНУ", "0 ч", true)
+                  tvForecast = addMetricTile(row2, "ТЕМП К ЭКЗАМЕНУ", "~0 ч", false)
+                  tvBestSession = addMetricTile(row2, "РЕКОРД ПОДХОДА", "0 мин", true)
                   content.addView(row2)
 
-                  // Строка статуса активного таймера
+                  // Статус живого таймера
                   tvLiveSession = TextView(this).apply {
-                      text = "Таймер на паузе"
+                      text = "Нажми на предмет для старта"
                       setTextColor(Color.parseColor("#7C828D"))
                       textSize = 12f
                       letterSpacing = 0.06f
                       setTypeface(null, Typeface.BOLD)
-                      setPadding(8, 32, 8, 12)
+                      setPadding(6, 28, 6, 10)
                   }
                   content.addView(tvLiveSession)
 
-                  // Карточки предметов с балансом и быстрым переключением
-                  addSubjectRow(content, "physics", "⚛  Физика")
-                  addSubjectRow(content, "math", "📐  Профмат")
-                  addSubjectRow(content, "russian", "✒  Русский")
+                  // Карточки предметов (3 спокойных индивидуальных цвета)
+                  addSubjectRow(content, "physics", "⚛  Физика", "#E88CA8")
+                  addSubjectRow(content, "math", "📐  Профмат", "#7EB6D9")
+                  addSubjectRow(content, "russian", "✒  Русский", "#88C9A1")
 
-                  // Блок активности за последние 7 дней
-                  val weekCard = LinearLayout(this).apply {
+                  // Карточка ритма с переключением 7 ДНЕЙ / СЕГОДНЯ и фильтром предметов
+                  val rhythmCard = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
-                      setPadding(32, 28, 32, 28)
+                      setPadding(30, 26, 30, 26)
                       background = makeCardBg("#121419", "#222630", 28f)
                   }
-                  val weekLp = LinearLayout.LayoutParams(
-                      LinearLayout.LayoutParams.MATCH_PARENT,
-                      LinearLayout.LayoutParams.WRAP_CONTENT
-                  ).apply { topMargin = 24 }
+                  val rhythmLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                      topMargin = 22
+                  }
 
-                  val tvWeekTitle = TextView(this).apply {
-                      text = "РИТМ ЗА 7 ДНЕЙ"
+                  val rhythmHeader = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                  }
+                  val tvRhythmTitle = TextView(this).apply {
+                      text = "АНАЛИЗ РИТМА"
                       setTextColor(Color.parseColor("#7C828D"))
                       textSize = 10f
                       letterSpacing = 0.12f
                       setTypeface(null, Typeface.BOLD)
-                      setPadding(0, 0, 0, 20)
+                      layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                   }
-                  weekCard.addView(tvWeekTitle)
+                  btnModeWeek = makeSegmentBtn("7 ДНЕЙ") {
+                      rhythmMode = "week"
+                      updateDashboard()
+                  }
+                  btnModeDay = makeSegmentBtn("ЗА ДЕНЬ") {
+                      rhythmMode = "day"
+                      updateDashboard()
+                  }
+                  rhythmHeader.addView(tvRhythmTitle)
+                  rhythmHeader.addView(btnModeWeek)
+                  rhythmHeader.addView(btnModeDay, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = 10 })
+                  rhythmCard.addView(rhythmHeader)
 
+                  // Чипы-фильтры по предметам
+                  val chipsRow = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      setPadding(0, 18, 0, 20)
+                  }
+                  addFilterChip(chipsRow, "all", "ВСЕ")
+                  addFilterChip(chipsRow, "physics", "ФИЗИКА")
+                  addFilterChip(chipsRow, "math", "ПРОФМАТ")
+                  addFilterChip(chipsRow, "russian", "РУССКИЙ")
+                  rhythmCard.addView(chipsRow)
+
+                  // Вид 1: Столбцы за 7 дней
+                  weekBarsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                   val barsRow = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
                       gravity = Gravity.BOTTOM
@@ -812,7 +1003,6 @@ jobs:
                       orientation = LinearLayout.HORIZONTAL
                       setPadding(0, 10, 0, 0)
                   }
-
                   for (i in 6 downTo 0) {
                       val col = LinearLayout(this).apply {
                           orientation = LinearLayout.VERTICAL
@@ -820,8 +1010,8 @@ jobs:
                           layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
                       }
                       val bar = View(this).apply {
-                          background = makeCardBg("#262B36", "#262B36", 12f)
-                          layoutParams = LinearLayout.LayoutParams(28, 16)
+                          background = makeCardBg("#262B36", "#262B36", 10f)
+                          layoutParams = LinearLayout.LayoutParams(26, 16)
                       }
                       col.addView(bar)
                       barsRow.addView(col)
@@ -836,35 +1026,117 @@ jobs:
                       labelsRow.addView(lbl)
                       dayLabels.add(lbl)
                   }
-                  weekCard.addView(barsRow)
-                  weekCard.addView(labelsRow)
-                  content.addView(weekCard, weekLp)
+                  weekBarsContainer.addView(barsRow)
+                  weekBarsContainer.addView(labelsRow)
+                  rhythmCard.addView(weekBarsContainer)
 
+                  // Вид 2: Детализация за 1 день (сегодня) по предметам
+                  dayDetailContainer = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      visibility = View.GONE
+                  }
+                  addDayDetailLine(dayDetailContainer, "physics", "Физика", "#E88CA8")
+                  addDayDetailLine(dayDetailContainer, "math", "Профмат", "#7EB6D9")
+                  addDayDetailLine(dayDetailContainer, "russian", "Русский", "#88C9A1")
+                  rhythmCard.addView(dayDetailContainer)
+
+                  content.addView(rhythmCard, rhythmLp)
                   scroll.addView(content)
                   root.addView(scroll)
                   setContentView(root)
               }
 
+              private fun makeSegmentBtn(label: String, onClick: () -> Unit): TextView {
+                  return TextView(this).apply {
+                      text = label
+                      textSize = 10f
+                      letterSpacing = 0.08f
+                      setTypeface(null, Typeface.BOLD)
+                      setPadding(20, 10, 20, 10)
+                      setOnClickListener {
+                          it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                          onClick()
+                      }
+                  }
+              }
+
+              private fun addFilterChip(parent: LinearLayout, key: String, label: String) {
+                  val chip = TextView(this).apply {
+                      text = label
+                      textSize = 9.5f
+                      letterSpacing = 0.06f
+                      gravity = Gravity.CENTER
+                      setTypeface(null, Typeface.BOLD)
+                      setPadding(16, 10, 16, 10)
+                      setOnClickListener {
+                          it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                          subjectFilter = key
+                          updateDashboard()
+                      }
+                  }
+                  val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                      if (key != "all") leftMargin = 8
+                  }
+                  parent.addView(chip, lp)
+                  filterChips[key] = chip
+              }
+
+              private fun addDayDetailLine(parent: LinearLayout, key: String, name: String, hex: String) {
+                  val box = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(0, 10, 0, 10)
+                  }
+                  val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                  val tvName = TextView(this).apply {
+                      text = name
+                      setTextColor(Color.parseColor(hex))
+                      textSize = 13f
+                      setTypeface(null, Typeface.BOLD)
+                      layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                  }
+                  val tvTime = TextView(this).apply {
+                      text = "0 мин"
+                      setTextColor(Color.parseColor("#ECEEF2"))
+                      textSize = 12f
+                      setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+                  }
+                  top.addView(tvName)
+                  top.addView(tvTime)
+                  box.addView(top)
+
+                  val track = FrameLayout(this).apply { background = makeCardBg("#1C1F27", "#1C1F27", 6f) }
+                  val fill = View(this).apply {
+                      background = makeCardBg(hex, hex, 6f)
+                      layoutParams = FrameLayout.LayoutParams(8, FrameLayout.LayoutParams.MATCH_PARENT)
+                  }
+                  track.addView(fill)
+                  box.addView(track, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 8).apply { topMargin = 8 })
+
+                  parent.addView(box)
+                  daySubjText[key] = tvTime
+                  daySubjBar[key] = fill
+              }
+
               private fun addMetricTile(parent: LinearLayout, title: String, initial: String, addLeftMargin: Boolean): TextView {
                   val tile = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
-                      setPadding(30, 24, 30, 24)
-                      background = makeCardBg("#121419", "#222630", 28f)
+                      setPadding(28, 22, 28, 22)
+                      background = makeCardBg("#121419", "#222630", 26f)
                   }
                   val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                      if (addLeftMargin) leftMargin = 16
+                      if (addLeftMargin) leftMargin = 14
                   }
                   val tvTitle = TextView(this).apply {
                       text = title
                       setTextColor(Color.parseColor("#7C828D"))
                       textSize = 10f
-                      letterSpacing = 0.1f
+                      letterSpacing = 0.08f
                       setTypeface(null, Typeface.BOLD)
                   }
                   val tvVal = TextView(this).apply {
                       text = initial
                       setTextColor(Color.parseColor("#ECEEF2"))
-                      textSize = 22f
+                      textSize = 20f
                       setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
                       setPadding(0, 8, 0, 0)
                   }
@@ -874,11 +1146,11 @@ jobs:
                   return tvVal
               }
 
-              private fun addSubjectRow(parent: LinearLayout, key: String, title: String) {
+              private fun addSubjectRow(parent: LinearLayout, key: String, title: String, hex: String) {
                   val card = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
-                      setPadding(32, 26, 32, 26)
-                      background = makeCardBg("#121419", "#222630", 28f)
+                      setPadding(30, 24, 30, 24)
+                      background = makeCardBg("#121419", "#222630", 26f)
                       setOnClickListener {
                           it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                           StudyWidgetProvider.toggleSubject(this@MainActivity, key)
@@ -886,10 +1158,9 @@ jobs:
                           updateDashboard()
                       }
                   }
-                  val lp = LinearLayout.LayoutParams(
-                      LinearLayout.LayoutParams.MATCH_PARENT,
-                      LinearLayout.LayoutParams.WRAP_CONTENT
-                  ).apply { topMargin = 14 }
+                  val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                      topMargin = 12
+                  }
 
                   val top = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
@@ -912,19 +1183,13 @@ jobs:
                   top.addView(tvVal)
                   card.addView(top)
 
-                  // Прогресс-бар доли предмета
-                  val barTrack = FrameLayout(this).apply {
-                      background = makeCardBg("#1D2028", "#1D2028", 8f)
-                  }
-                  val trackLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 10).apply {
-                      topMargin = 16
-                  }
+                  val barTrack = FrameLayout(this).apply { background = makeCardBg("#1C1F27", "#1C1F27", 8f) }
                   val barFill = View(this).apply {
-                      background = makeCardBg("#E88CA8", "#E88CA8", 8f)
+                      background = makeCardBg(hex, hex, 8f)
                       layoutParams = FrameLayout.LayoutParams(10, FrameLayout.LayoutParams.MATCH_PARENT)
                   }
                   barTrack.addView(barFill)
-                  card.addView(barTrack, trackLp)
+                  card.addView(barTrack, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 9).apply { topMargin = 14 })
 
                   parent.addView(card, lp)
                   subjectCards[key] = card
@@ -940,12 +1205,20 @@ jobs:
                   }
               }
 
+              private fun formatMinutes(ms: Long): String {
+                  val totalMin = ms / 60000L
+                  val h = totalMin / 60
+                  val m = totalMin % 60
+                  return if (h > 0) "${h} ч ${m} мин" else "${m} мин"
+              }
+
               private fun updateDashboard() {
                   val prefs = getSharedPreferences(StudyWidgetProvider.PREFS, MODE_PRIVATE)
                   val active = prefs.getString("active_subject", null)
                   val startedAt = prefs.getLong("started_at", 0L)
 
                   waveView.isRunning = (active != null)
+                  waveView.accentColor = Color.parseColor(StudyWidgetProvider.colorHexFor(active))
 
                   val pMs = StudyWidgetProvider.getElapsedMs(this, "physics")
                   val mMs = StudyWidgetProvider.getElapsedMs(this, "math")
@@ -953,35 +1226,37 @@ jobs:
                   val totalMs = pMs + mMs + rMs
                   val totalH = totalMs / 3600000.0
                   val todayH = StudyWidgetProvider.getTodayTotalMs(this) / 3600000.0
+                  val goalH = StudyWidgetProvider.getDailyGoalHours(this).toDouble()
+                  val goalPct = if (goalH > 0) ((todayH / goalH) * 100).roundToInt() else 0
+
+                  tvTodayGoal.text = String.format(Locale.US, "%.1f / %.1f ч (%d%%)", todayH, goalH, goalPct)
+                  val goalParentW = (goalBarFill.parent as? View)?.width ?: 0
+                  if (goalParentW > 0) {
+                      val wTarget = ((goalParentW * (todayH / goalH).coerceIn(0.0, 1.0)).roundToInt()).coerceAtLeast(10)
+                      if (goalBarFill.layoutParams.width != wTarget) {
+                          goalBarFill.layoutParams.width = wTarget
+                          goalBarFill.requestLayout()
+                      }
+                  }
 
                   tvTotalHours.text = String.format(Locale.US, "%.1f ч", totalH)
-                  tvTodayHours.text = String.format(Locale.US, "%.1f ч", todayH)
                   tvStreak.text = "${StudyWidgetProvider.getStreakDays(this)} дн."
+                  tvBestSession.text = formatMinutes(StudyWidgetProvider.getBestSessionMs(this))
 
-                  // Прогноз к экзамену по среднему темпу за 7 дней
-                  var weekMs = 0L
                   val today = LocalDate.now()
-                  for (i in 0..6) {
-                      weekMs += StudyWidgetProvider.getDayMs(this, today.minusDays(i.toLong()))
-                  }
+                  var weekMs = 0L
+                  for (i in 0..6) weekMs += StudyWidgetProvider.getDayMs(this, today.minusDays(i.toLong()))
                   val avgDailyH = (weekMs / 7.0) / 3600000.0
                   val daysLeft = ChronoUnit.DAYS.between(today, LocalDate.of(2027, 5, 24)).coerceAtLeast(0)
-                  val projectedTotal = (totalH + avgDailyH * daysLeft).roundToInt()
-                  tvForecast.text = "~$projectedTotal ч"
+                  tvForecast.text = "~${(totalH + avgDailyH * daysLeft).roundToInt()} ч"
 
                   if (active != null && startedAt > 0L) {
                       val secTotal = ((SystemClock.elapsedRealtime() - startedAt) / 1000).coerceAtLeast(0L)
                       val h = secTotal / 3600
                       val m = (secTotal % 3600) / 60
                       val s = secTotal % 60
-                      val subjName = when (active) {
-                          "physics" -> "Физика"
-                          "math" -> "Профмат"
-                          "russian" -> "Русский"
-                          else -> ""
-                      }
-                      tvLiveSession.text = String.format(Locale.US, "●  %s — %02d:%02d:%02d", subjName, h, m, s)
-                      tvLiveSession.setTextColor(Color.parseColor("#E88CA8"))
+                      tvLiveSession.text = String.format(Locale.US, "●  %s — %02d:%02d:%02d", StudyWidgetProvider.titleFor(active), h, m, s)
+                      tvLiveSession.setTextColor(Color.parseColor(StudyWidgetProvider.colorHexFor(active)))
                   } else {
                       tvLiveSession.text = "Нажми на предмет ниже или на виджет для старта"
                       tvLiveSession.setTextColor(Color.parseColor("#7C828D"))
@@ -990,17 +1265,13 @@ jobs:
                   val mapMs = mapOf("physics" to pMs, "math" to mMs, "russian" to rMs)
                   for ((key, ms) in mapMs) {
                       val isCurrent = (key == active)
+                      val accent = StudyWidgetProvider.colorHexFor(key)
                       val h = ms / 3600000.0
                       val pct = if (totalMs > 0) ((ms * 100.0) / totalMs).roundToInt() else 0
                       subjectValues[key]?.text = String.format(Locale.US, "%.1f ч  (%d%%)", h, pct)
-                      subjectValues[key]?.setTextColor(
-                          if (isCurrent) Color.parseColor("#E88CA8") else Color.parseColor("#9AA0AB")
-                      )
-                      subjectCards[key]?.background = if (isCurrent) {
-                          makeCardBg("#211419", "#E88CA8", 28f)
-                      } else {
-                          makeCardBg("#121419", "#222630", 28f)
-                      }
+                      subjectValues[key]?.setTextColor(if (isCurrent) Color.parseColor(accent) else Color.parseColor("#9AA0AB"))
+                      subjectCards[key]?.background = if (isCurrent) makeCardBg("#1C1A20", accent, 26f) else makeCardBg("#121419", "#222630", 26f)
+
                       val fill = subjectBars[key]
                       val parentWidth = (fill?.parent as? View)?.width ?: 0
                       if (fill != null && parentWidth > 0) {
@@ -1012,26 +1283,68 @@ jobs:
                       }
                   }
 
-                  // Столбцы за последние 7 дней
-                  val dayValues = (6 downTo 0).map { StudyWidgetProvider.getDayMs(this, today.minusDays(it.toLong())) }
-                  val maxDay = (dayValues.maxOrNull() ?: 1L).coerceAtLeast(3600_000L)
-                  for (idx in 0..6) {
-                      val d = today.minusDays((6 - idx).toLong())
-                      val ratio = (dayValues[idx].toFloat() / maxDay.toFloat()).coerceIn(0.12f, 1f)
-                      val bar = dayBars[idx]
-                      val hPx = (120 * ratio).roundToInt()
-                      if (bar.layoutParams.height != hPx) {
-                          bar.layoutParams.height = hPx
-                          bar.requestLayout()
+                  // Переключатели режима ритма и чипы фильтра
+                  btnModeWeek.background = makeCardBg(if (rhythmMode == "week") "#252934" else "#16181E", "#2F3542", 16f)
+                  btnModeWeek.setTextColor(Color.parseColor(if (rhythmMode == "week") "#ECEEF2" else "#7C828D"))
+                  btnModeDay.background = makeCardBg(if (rhythmMode == "day") "#252934" else "#16181E", "#2F3542", 16f)
+                  btnModeDay.setTextColor(Color.parseColor(if (rhythmMode == "day") "#ECEEF2" else "#7C828D"))
+
+                  for ((key, chip) in filterChips) {
+                      val selected = (subjectFilter == key)
+                      val chipColor = if (key == "all") "#ECEEF2" else StudyWidgetProvider.colorHexFor(key)
+                      chip.background = makeCardBg(if (selected) "#1F232C" else "#14161B", if (selected) chipColor else "#232730", 14f)
+                      chip.setTextColor(Color.parseColor(if (selected) chipColor else "#7C828D"))
+                  }
+
+                  if (rhythmMode == "week") {
+                      weekBarsContainer.visibility = View.VISIBLE
+                      dayDetailContainer.visibility = View.GONE
+                      val barColor = if (subjectFilter == "all") "#E88CA8" else StudyWidgetProvider.colorHexFor(subjectFilter)
+                      val dayValues = (6 downTo 0).map { offset ->
+                          val d = today.minusDays(offset.toLong())
+                          if (subjectFilter == "all") StudyWidgetProvider.getDayMs(this, d)
+                          else StudyWidgetProvider.getDaySubjectMs(this, d, subjectFilter)
                       }
-                      val isToday = (idx == 6)
-                      bar.background = if (dayValues[idx] > 0L) {
-                          makeCardBg(if (isToday) "#E88CA8" else "#6E4B58", "#E88CA8", 10f)
-                      } else {
-                          makeCardBg("#1E222B", "#1E222B", 10f)
+                      val maxDay = (dayValues.maxOrNull() ?: 1L).coerceAtLeast(1800_000L)
+                      for (idx in 0..6) {
+                          val d = today.minusDays((6 - idx).toLong())
+                          val ratio = (dayValues[idx].toFloat() / maxDay.toFloat()).coerceIn(0.12f, 1f)
+                          val bar = dayBars[idx]
+                          val hPx = (120 * ratio).roundToInt()
+                          if (bar.layoutParams.height != hPx) {
+                              bar.layoutParams.height = hPx
+                              bar.requestLayout()
+                          }
+                          val isToday = (idx == 6)
+                          bar.background = if (dayValues[idx] > 0L) {
+                              makeCardBg(barColor, barColor, 10f).apply { alpha = if (isToday) 255 else 155 }
+                          } else {
+                              makeCardBg("#1C1F27", "#1C1F27", 10f)
+                          }
+                          dayLabels[idx].text = d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale("ru")).uppercase()
+                          dayLabels[idx].setTextColor(if (isToday) Color.parseColor("#ECEEF2") else Color.parseColor("#7C828D"))
                       }
-                      dayLabels[idx].text = d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale("ru")).uppercase()
-                      dayLabels[idx].setTextColor(if (isToday) Color.parseColor("#ECEEF2") else Color.parseColor("#7C828D"))
+                  } else {
+                      weekBarsContainer.visibility = View.GONE
+                      dayDetailContainer.visibility = View.VISIBLE
+                      val todayMax = listOf("physics", "math", "russian")
+                          .maxOf { StudyWidgetProvider.getTodaySubjectMs(this, it) }
+                          .coerceAtLeast(1800_000L)
+                      for (key in listOf("physics", "math", "russian")) {
+                          val rowParent = daySubjText[key]?.parent?.parent as? View
+                          rowParent?.visibility = if (subjectFilter == "all" || subjectFilter == key) View.VISIBLE else View.GONE
+                          val ms = StudyWidgetProvider.getTodaySubjectMs(this, key)
+                          daySubjText[key]?.text = formatMinutes(ms)
+                          val fill = daySubjBar[key]
+                          val trackW = (fill?.parent as? View)?.width ?: 0
+                          if (fill != null && trackW > 0) {
+                              val wTarget = ((trackW * (ms.toFloat() / todayMax.toFloat()).coerceIn(0f, 1f)).roundToInt()).coerceAtLeast(8)
+                              if (fill.layoutParams.width != wTarget) {
+                                  fill.layoutParams.width = wTarget
+                                  fill.requestLayout()
+                              }
+                          }
+                      }
                   }
               }
 
@@ -1040,19 +1353,20 @@ jobs:
                       orientation = LinearLayout.VERTICAL
                       setPadding(48, 24, 48, 12)
                   }
-                  fun makeInput(hint: String, key: String): EditText {
+                  fun makeInput(hint: String, value: String): EditText {
                       return EditText(this).apply {
                           this.hint = hint
                           inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-                          setText(String.format(Locale.US, "%.1f", StudyWidgetProvider.getElapsedMs(this@MainActivity, key) / 3600000.0))
+                          setText(value)
                       }.also { box.addView(it) }
                   }
-                  val etP = makeInput("Физика (часы)", "physics")
-                  val etM = makeInput("Профмат (часы)", "math")
-                  val etR = makeInput("Русский (часы)", "russian")
+                  val etP = makeInput("Физика — всего (ч)", String.format(Locale.US, "%.1f", StudyWidgetProvider.getElapsedMs(this, "physics") / 3600000.0))
+                  val etM = makeInput("Профмат — всего (ч)", String.format(Locale.US, "%.1f", StudyWidgetProvider.getElapsedMs(this, "math") / 3600000.0))
+                  val etR = makeInput("Русский — всего (ч)", String.format(Locale.US, "%.1f", StudyWidgetProvider.getElapsedMs(this, "russian") / 3600000.0))
+                  val etGoal = makeInput("Дневная цель (ч)", String.format(Locale.US, "%.1f", StudyWidgetProvider.getDailyGoalHours(this)))
 
                   AlertDialog.Builder(this)
-                      .setTitle("Коррекция часов")
+                      .setTitle("Настройки и коррекция")
                       .setView(box)
                       .setPositiveButton("Сохранить") { _, _ ->
                           StudyWidgetProvider.stopCurrent(this)
@@ -1061,6 +1375,7 @@ jobs:
                               .putLong("physics_ms", ((etP.text.toString().toDoubleOrNull() ?: 0.0) * 3600000).toLong().coerceAtLeast(0L))
                               .putLong("math_ms", ((etM.text.toString().toDoubleOrNull() ?: 0.0) * 3600000).toLong().coerceAtLeast(0L))
                               .putLong("russian_ms", ((etR.text.toString().toDoubleOrNull() ?: 0.0) * 3600000).toLong().coerceAtLeast(0L))
+                              .putFloat("daily_goal_hours", (etGoal.text.toString().toFloatOrNull() ?: 3.0f).coerceAtLeast(0.5f))
                               .apply()
                           StudyWidgetProvider.updateAllWidgets(this)
                           updateDashboard()
