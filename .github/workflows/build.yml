@@ -8,14 +8,552 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Clean workspace
+        run: rm -rf *
 
-      - name: Move files to root & configure Gradle
+      - name: Generate project structure
         run: |
-          mv .github/workflows/settings.gradle.kts . || true
-          mv .github/workflows/build.gradle.kts . || true
-          mv .github/workflows/app . || true
-          echo "android.useAndroidX=true" > gradle.properties
+          mkdir -p app/src/main/java/com/sava/egetracker
+          mkdir -p app/src/main/res/layout
+          mkdir -p app/src/main/res/drawable
+          mkdir -p app/src/main/res/xml
+
+          cat << 'EOF' > gradle.properties
+          android.useAndroidX=true
+          org.gradle.jvmargs=-Xmx2048m
+          EOF
+
+          cat << 'EOF' > settings.gradle.kts
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "EgeTrackerWidget"
+          include(":app")
+          EOF
+
+          cat << 'EOF' > build.gradle.kts
+          plugins {
+              id("com.android.application") version "8.2.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.22" apply false
+          }
+          EOF
+
+          cat << 'EOF' > app/build.gradle.kts
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+          android {
+              namespace = "com.sava.egetracker"
+              compileSdk = 34
+              defaultConfig {
+                  applicationId = "com.sava.egetracker"
+                  minSdk = 26
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          dependencies {
+              implementation("androidx.core:core-ktx:1.12.0")
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:allowBackup="true"
+                  android:label="ЕГЭ Трекер"
+                  android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+                  <receiver
+                      android:name=".StudyWidgetProvider"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                          <action android:name="com.sava.egetracker.ACTION_TOGGLE" />
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.appwidget.provider"
+                          android:resource="@xml/widget_info" />
+                  </receiver>
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/xml/widget_info.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="250dp"
+              android:minHeight="140dp"
+              android:targetCellWidth="4"
+              android:targetCellHeight="2"
+              android:updatePeriodMillis="1800000"
+              android:initialLayout="@layout/widget_layout"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen" />
+          EOF
+
+          cat << 'EOF' > app/src/main/res/drawable/widget_bg.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <solid android:color="#F20C0D0F" />
+              <stroke android:width="1dp" android:color="#262A33" />
+              <corners android:radius="18dp" />
+          </shape>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/drawable/btn_start_bg.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <solid android:color="#22262E" />
+              <stroke android:width="1dp" android:color="#323844" />
+              <corners android:radius="8dp" />
+          </shape>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/drawable/btn_stop_bg.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <solid android:color="#2E1A1A" />
+              <stroke android:width="1dp" android:color="#5C2B2B" />
+              <corners android:radius="8dp" />
+          </shape>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/layout/widget_layout.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/widget_root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:background="@drawable/widget_bg"
+              android:orientation="vertical"
+              android:padding="14dp">
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:orientation="horizontal"
+                  android:paddingBottom="8dp">
+                  <TextView
+                      android:layout_width="0dp"
+                      android:layout_height="wrap_content"
+                      android:layout_weight="1"
+                      android:text="ПОДГОТОВКА ЕГЭ"
+                      android:textColor="#7C828D"
+                      android:textSize="11sp"
+                      android:textStyle="bold" />
+                  <TextView
+                      android:id="@+id/tv_ege_days"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="ДО ЕГЭ: —"
+                      android:textColor="#E88CA8"
+                      android:textSize="11sp"
+                      android:textStyle="bold" />
+              </LinearLayout>
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="0dp"
+                  android:layout_weight="1"
+                  android:gravity="center_vertical"
+                  android:orientation="horizontal">
+                  <TextView
+                      android:id="@+id/tv_physics"
+                      android:layout_width="0dp"
+                      android:layout_height="wrap_content"
+                      android:layout_weight="1"
+                      android:text="⚛ Физика  0.0 ч"
+                      android:textColor="#ECEEF2"
+                      android:textSize="14sp"
+                      android:textStyle="bold" />
+                  <TextView
+                      android:id="@+id/btn_physics"
+                      android:layout_width="76dp"
+                      android:layout_height="30dp"
+                      android:background="@drawable/btn_start_bg"
+                      android:gravity="center"
+                      android:text="СТАРТ"
+                      android:textColor="#ECEEF2"
+                      android:textSize="11sp"
+                      android:textStyle="bold" />
+              </LinearLayout>
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="0dp"
+                  android:layout_weight="1"
+                  android:gravity="center_vertical"
+                  android:orientation="horizontal">
+                  <TextView
+                      android:id="@+id/tv_math"
+                      android:layout_width="0dp"
+                      android:layout_height="wrap_content"
+                      android:layout_weight="1"
+                      android:text="📐 Профмат  0.0 ч"
+                      android:textColor="#ECEEF2"
+                      android:textSize="14sp"
+                      android:textStyle="bold" />
+                  <TextView
+                      android:id="@+id/btn_math"
+                      android:layout_width="76dp"
+                      android:layout_height="30dp"
+                      android:background="@drawable/btn_start_bg"
+                      android:gravity="center"
+                      android:text="СТАРТ"
+                      android:textColor="#ECEEF2"
+                      android:textSize="11sp"
+                      android:textStyle="bold" />
+              </LinearLayout>
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="0dp"
+                  android:layout_weight="1"
+                  android:gravity="center_vertical"
+                  android:orientation="horizontal">
+                  <TextView
+                      android:id="@+id/tv_russian"
+                      android:layout_width="0dp"
+                      android:layout_height="wrap_content"
+                      android:layout_weight="1"
+                      android:text="✒ Русский  0.0 ч"
+                      android:textColor="#ECEEF2"
+                      android:textSize="14sp"
+                      android:textStyle="bold" />
+                  <TextView
+                      android:id="@+id/btn_russian"
+                      android:layout_width="76dp"
+                      android:layout_height="30dp"
+                      android:background="@drawable/btn_start_bg"
+                      android:gravity="center"
+                      android:text="СТАРТ"
+                      android:textColor="#ECEEF2"
+                      android:textSize="11sp"
+                      android:textStyle="bold" />
+              </LinearLayout>
+          </LinearLayout>
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/sava/egetracker/StudyWidgetProvider.kt
+          package com.sava.egetracker
+
+          import android.app.PendingIntent
+          import android.appwidget.AppWidgetManager
+          import android.appwidget.AppWidgetProvider
+          import android.content.ComponentName
+          import android.content.Context
+          import android.content.Intent
+          import android.graphics.Color
+          import android.os.SystemClock
+          import android.widget.RemoteViews
+          import java.time.LocalDate
+          import java.time.temporal.ChronoUnit
+          import java.util.Locale
+
+          class StudyWidgetProvider : AppWidgetProvider() {
+
+              override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+                  for (appWidgetId in appWidgetIds) {
+                      updateWidget(context, appWidgetManager, appWidgetId)
+                  }
+              }
+
+              override fun onReceive(context: Context, intent: Intent) {
+                  super.onReceive(context, intent)
+                  if (intent.action == ACTION_TOGGLE) {
+                      val subject = intent.getStringExtra("subject") ?: return
+                      toggleSubject(context, subject)
+                      updateAllWidgets(context)
+                  }
+              }
+
+              companion object {
+                  const val PREFS = "ege_widget_prefs"
+                  const val ACTION_TOGGLE = "com.sava.egetracker.ACTION_TOGGLE"
+
+                  fun getElapsedMs(context: Context, subject: String): Long {
+                      val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                      var total = prefs.getLong("${subject}_ms", 0L)
+                      val active = prefs.getString("active_subject", null)
+                      val startedAt = prefs.getLong("started_at", 0L)
+                      if (active == subject && startedAt > 0L) {
+                          val now = SystemClock.elapsedRealtime()
+                          if (now >= startedAt) {
+                              total += (now - startedAt)
+                          }
+                      }
+                      return total
+                  }
+
+                  fun stopCurrent(context: Context) {
+                      val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                      val active = prefs.getString("active_subject", null)
+                      val startedAt = prefs.getLong("started_at", 0L)
+                      val editor = prefs.edit()
+                      if (active != null && startedAt > 0L) {
+                          val now = SystemClock.elapsedRealtime()
+                          val delta = if (now >= startedAt) (now - startedAt) else 0L
+                          val prev = prefs.getLong("${active}_ms", 0L)
+                          editor.putLong("${active}_ms", prev + delta)
+                      }
+                      editor.remove("active_subject")
+                      editor.remove("started_at")
+                      editor.apply()
+                  }
+
+                  fun toggleSubject(context: Context, subject: String) {
+                      val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                      val active = prefs.getString("active_subject", null)
+                      if (active == subject) {
+                          stopCurrent(context)
+                      } else {
+                          stopCurrent(context)
+                          prefs.edit()
+                              .putString("active_subject", subject)
+                              .putLong("started_at", SystemClock.elapsedRealtime())
+                              .apply()
+                      }
+                  }
+
+                  fun updateAllWidgets(context: Context) {
+                      val manager = AppWidgetManager.getInstance(context)
+                      val ids = manager.getAppWidgetIds(ComponentName(context, StudyWidgetProvider::class.java))
+                      for (id in ids) {
+                          updateWidget(context, manager, id)
+                      }
+                  }
+
+                  fun updateWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
+                      val views = RemoteViews(context.packageName, R.layout.widget_layout)
+                      val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                      val active = prefs.getString("active_subject", null)
+
+                      val daysLeft = ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.of(2027, 5, 24)).coerceAtLeast(0)
+                      views.setTextViewText(R.id.tv_ege_days, "ДО ЕГЭ: $daysLeft ДН.")
+
+                      val openAppIntent = Intent(context, MainActivity::class.java)
+                      val openAppPending = PendingIntent.getActivity(
+                          context, 0, openAppIntent,
+                          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                      )
+                      views.setOnClickPendingIntent(R.id.widget_root, openAppPending)
+
+                      bindRow(context, views, "physics", "⚛ Физика", R.id.tv_physics, R.id.btn_physics, active == "physics", 1)
+                      bindRow(context, views, "math", "📐 Профмат", R.id.tv_math, R.id.btn_math, active == "math", 2)
+                      bindRow(context, views, "russian", "✒ Русский", R.id.tv_russian, R.id.btn_russian, active == "russian", 3)
+
+                      manager.updateAppWidget(widgetId, views)
+                  }
+
+                  private fun bindRow(
+                      context: Context,
+                      views: RemoteViews,
+                      key: String,
+                      label: String,
+                      tvId: Int,
+                      btnId: Int,
+                      isActive: Boolean,
+                      reqCode: Int
+                  ) {
+                      val hours = getElapsedMs(context, key) / 3600000.0
+                      val formatted = String.format(Locale.US, "%.1f ч", hours)
+                      val dot = if (isActive) "  ●" else ""
+                      views.setTextViewText(tvId, "$label   $formatted$dot")
+                      views.setTextColor(tvId, if (isActive) Color.parseColor("#E88CA8") else Color.parseColor("#ECEEF2"))
+
+                      views.setTextViewText(btnId, if (isActive) "СТОП" else "СТАРТ")
+                      views.setTextColor(btnId, if (isActive) Color.parseColor("#F2A2A2") else Color.parseColor("#ECEEF2"))
+                      views.setInt(btnId, "setBackgroundResource", if (isActive) R.drawable.btn_stop_bg else R.drawable.btn_start_bg)
+
+                      val toggleIntent = Intent(context, StudyWidgetProvider::class.java).apply {
+                          action = ACTION_TOGGLE
+                          putExtra("subject", key)
+                      }
+                      val pending = PendingIntent.getBroadcast(
+                          context, reqCode, toggleIntent,
+                          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                      )
+                      views.setOnClickPendingIntent(btnId, pending)
+                  }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/sava/egetracker/MainActivity.kt
+          package com.sava.egetracker
+
+          import android.app.Activity
+          import android.graphics.Color
+          import android.graphics.Typeface
+          import android.os.Bundle
+          import android.os.Handler
+          import android.os.Looper
+          import android.text.InputType
+          import android.view.Gravity
+          import android.widget.Button
+          import android.widget.EditText
+          import android.widget.LinearLayout
+          import android.widget.TextView
+          import java.util.Locale
+
+          class MainActivity : Activity() {
+
+              private val handler = Handler(Looper.getMainLooper())
+              private lateinit var tvStatus: TextView
+              private lateinit var etPhysics: EditText
+              private lateinit var etMath: EditText
+              private lateinit var etRussian: EditText
+
+              private val ticker = object : Runnable {
+                  override fun run() {
+                      refreshLive()
+                      StudyWidgetProvider.updateAllWidgets(this@MainActivity)
+                      handler.postDelayed(this, 1000)
+                  }
+              }
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+
+                  val root = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setBackgroundColor(Color.parseColor("#0C0D0F"))
+                      setPadding(56, 80, 56, 56)
+                  }
+
+                  val title = TextView(this).apply {
+                      text = "ПОДГОТОВКА ЕГЭ • ПРАВКА"
+                      setTextColor(Color.parseColor("#7C828D"))
+                      textSize = 13f
+                      setTypeface(null, Typeface.BOLD)
+                  }
+                  root.addView(title)
+
+                  tvStatus = TextView(this).apply {
+                      setTextColor(Color.parseColor("#E88CA8"))
+                      textSize = 18f
+                      setTypeface(null, Typeface.BOLD)
+                      setPadding(0, 28, 0, 40)
+                  }
+                  root.addView(tvStatus)
+
+                  etPhysics = addSubjectInput(root, "Физика (часы)")
+                  etMath = addSubjectInput(root, "Профмат (часы)")
+                  etRussian = addSubjectInput(root, "Русский (часы)")
+
+                  val btnSave = Button(this).apply {
+                      text = "СОХРАНИТЬ ИЗМЕНЕНИЯ"
+                      setBackgroundColor(Color.parseColor("#ECEEF2"))
+                      setTextColor(Color.parseColor("#0C0D0F"))
+                      setTypeface(null, Typeface.BOLD)
+                      setOnClickListener {
+                          StudyWidgetProvider.stopCurrent(this@MainActivity)
+                          val prefs = getSharedPreferences(StudyWidgetProvider.PREFS, MODE_PRIVATE)
+                          val p = ((etPhysics.text.toString().toDoubleOrNull() ?: 0.0) * 3600000).toLong().coerceAtLeast(0L)
+                          val m = ((etMath.text.toString().toDoubleOrNull() ?: 0.0) * 3600000).toLong().coerceAtLeast(0L)
+                          val r = ((etRussian.text.toString().toDoubleOrNull() ?: 0.0) * 3600000).toLong().coerceAtLeast(0L)
+                          prefs.edit()
+                              .putLong("physics_ms", p)
+                              .putLong("math_ms", m)
+                              .putLong("russian_ms", r)
+                              .apply()
+                          StudyWidgetProvider.updateAllWidgets(this@MainActivity)
+                          loadFields()
+                          refreshLive()
+                      }
+                  }
+                  val lp = LinearLayout.LayoutParams(
+                      LinearLayout.LayoutParams.MATCH_PARENT,
+                      LinearLayout.LayoutParams.WRAP_CONTENT
+                  ).apply { topMargin = 40 }
+                  root.addView(btnSave, lp)
+
+                  setContentView(root)
+                  loadFields()
+              }
+
+              private fun addSubjectInput(parent: LinearLayout, label: String): EditText {
+                  val row = LinearLayout(this).apply {
+                      orientation = LinearLayout.HORIZONTAL
+                      gravity = Gravity.CENTER_VERTICAL
+                      setPadding(0, 18, 0, 18)
+                  }
+                  val tv = TextView(this).apply {
+                      text = label
+                      setTextColor(Color.parseColor("#ECEEF2"))
+                      textSize = 16f
+                      layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                  }
+                  val et = EditText(this).apply {
+                      inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                      setTextColor(Color.parseColor("#ECEEF2"))
+                      setBackgroundColor(Color.parseColor("#14161A"))
+                      setPadding(28, 20, 28, 20)
+                      gravity = Gravity.END
+                      minWidth = 220
+                  }
+                  row.addView(tv)
+                  row.addView(et)
+                  parent.addView(row)
+                  return et
+              }
+
+              private fun loadFields() {
+                  etPhysics.setText(String.format(Locale.US, "%.1f", StudyWidgetProvider.getElapsedMs(this, "physics") / 3600000.0))
+                  etMath.setText(String.format(Locale.US, "%.1f", StudyWidgetProvider.getElapsedMs(this, "math") / 3600000.0))
+                  etRussian.setText(String.format(Locale.US, "%.1f", StudyWidgetProvider.getElapsedMs(this, "russian") / 3600000.0))
+              }
+
+              private fun refreshLive() {
+                  val prefs = getSharedPreferences(StudyWidgetProvider.PREFS, MODE_PRIVATE)
+                  val active = prefs.getString("active_subject", null)
+                  val name = when (active) {
+                      "physics" -> "Физика"
+                      "math" -> "Профмат"
+                      "russian" -> "Русский"
+                      else -> null
+                  }
+                  tvStatus.text = if (name != null) "Идёт таймер: $name" else "Таймер на паузе"
+              }
+
+              override fun onResume() {
+                  super.onResume()
+                  loadFields()
+                  handler.post(ticker)
+              }
+
+              override fun onPause() {
+                  super.onPause()
+                  handler.removeCallbacks(ticker)
+                  StudyWidgetProvider.updateAllWidgets(this)
+              }
+          }
+          EOF
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -29,7 +567,7 @@ jobs:
           gradle-version: '8.5'
 
       - name: Build APK
-        run: gradle assembleDebug --stacktrace
+        run: gradle assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
