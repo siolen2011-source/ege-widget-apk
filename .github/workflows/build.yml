@@ -61,8 +61,8 @@ jobs:
                   applicationId = "com.sava.egetracker"
                   minSdk = 26
                   targetSdk = 34
-                  versionCode = 5
-                  versionName = "5.0"
+                  versionCode = 6
+                  versionName = "6.0"
               }
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
@@ -503,7 +503,6 @@ jobs:
                           val now = SystemClock.elapsedRealtime()
                           val delta = if (now >= startedAt) (now - startedAt) else 0L
                           if (delta > FOUR_HOURS_MS) {
-                              // Сохраняем в буфер ожидания подтверждения, чтобы не портить статистику без спроса
                               editor.putString("pending_review_subject", active)
                               editor.putLong("pending_review_ms", delta)
                               needsReview = true
@@ -688,6 +687,9 @@ jobs:
               private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                   style = Paint.Style.STROKE
               }
+              private val echoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  style = Paint.Style.STROKE
+              }
               private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                   style = Paint.Style.FILL
               }
@@ -701,13 +703,13 @@ jobs:
               fun triggerShockwave(x: Float, y: Float, color: Int) {
                   val w = width.toFloat().coerceAtLeast(1080f)
                   val h = height.toFloat().coerceAtLeast(2200f)
-                  val maxR = hypot(maxOf(x, w - x), maxOf(y, h - y)) * 0.92f
+                  val maxR = hypot(maxOf(x, w - x), maxOf(y, h - y)) * 0.96f
                   val wave = Shockwave(x, y, maxR, color, 0f)
                   waves.add(wave)
 
                   ValueAnimator.ofFloat(0f, 1f).apply {
-                      duration = 650L
-                      interpolator = DecelerateInterpolator(2.1f)
+                      duration = 1650L
+                      interpolator = DecelerateInterpolator(1.4f)
                       addUpdateListener {
                           wave.progress = it.animatedValue as Float
                           invalidate()
@@ -732,27 +734,36 @@ jobs:
                   val w = width.toFloat()
                   val h = height.toFloat()
 
-                  // Статичный полупрозрачный FOCUS строго при запущенном таймере
                   if (isRunning) {
                       watermarkPaint.alpha = 15
                       val textY = h * 0.45f - (watermarkPaint.descent() + watermarkPaint.ascent()) / 2f
                       canvas.drawText("FOCUS", w / 2f, textY, watermarkPaint)
                   }
 
-                  // Однократные гладкие ударные волны от координат клика
                   for (wave in waves) {
                       val p = wave.progress
-                      val radius = 24f + (wave.maxRadius - 24f) * p
+                      val radius = 20f + (wave.maxRadius - 20f) * p
                       val fade = (1f - p) * (1f - p)
 
                       fillPaint.color = wave.color
-                      fillPaint.alpha = (26 * fade).toInt()
+                      fillPaint.alpha = (24 * fade).toInt()
                       canvas.drawCircle(wave.cx, wave.cy, radius, fillPaint)
 
                       strokePaint.color = wave.color
-                      strokePaint.strokeWidth = 5f * (1f - p * 0.6f)
-                      strokePaint.alpha = (210 * fade).toInt()
+                      strokePaint.strokeWidth = 5.5f * (1f - p * 0.55f)
+                      strokePaint.alpha = (220 * fade).toInt()
                       canvas.drawCircle(wave.cx, wave.cy, radius, strokePaint)
+
+                      // Второе эхо-кольцо, идущее следом за основной волной
+                      if (p > 0.12f) {
+                          val p2 = ((p - 0.12f) / 0.88f).coerceIn(0f, 1f)
+                          val radius2 = 16f + (wave.maxRadius * 0.85f - 16f) * p2
+                          val fade2 = (1f - p2) * (1f - p2)
+                          echoPaint.color = wave.color
+                          echoPaint.strokeWidth = 3f * (1f - p2 * 0.5f)
+                          echoPaint.alpha = (135 * fade2).toInt()
+                          canvas.drawCircle(wave.cx, wave.cy, radius2, echoPaint)
+                      }
                   }
               }
           }
@@ -846,7 +857,6 @@ jobs:
                       setPadding(46, 60, 46, 90)
                   }
 
-                  // Шапка
                   val topBar = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
                       gravity = Gravity.CENTER_VERTICAL
@@ -874,7 +884,6 @@ jobs:
                   topBar.addView(btnEdit)
                   content.addView(topBar)
 
-                  // Карточка дневной цели
                   val goalCard = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       setPadding(30, 24, 30, 24)
@@ -916,7 +925,6 @@ jobs:
                   goalCard.addView(goalTrack, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 10).apply { topMargin = 14 })
                   content.addView(goalCard, goalLp)
 
-                  // Сетка метрик 2x2
                   val row1 = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
                       setPadding(0, 14, 0, 0)
@@ -933,7 +941,6 @@ jobs:
                   tvBestSession = addMetricTile(row2, "РЕКОРД ПОДХОДА", "0 мин", true)
                   content.addView(row2)
 
-                  // Статус живого таймера
                   tvLiveSession = TextView(this).apply {
                       text = "Нажми на предмет для старта"
                       setTextColor(Color.parseColor("#7C828D"))
@@ -944,12 +951,10 @@ jobs:
                   }
                   content.addView(tvLiveSession)
 
-                  // Карточки предметов
                   addSubjectRow(content, "physics", "⚛  Физика", "#E88CA8")
                   addSubjectRow(content, "math", "📐  Профмат", "#7EB6D9")
                   addSubjectRow(content, "russian", "✒  Русский", "#88C9A1")
 
-                  // Карточка ритма
                   val rhythmCard = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       setPadding(30, 26, 30, 26)
@@ -1044,7 +1049,6 @@ jobs:
                   scroll.addView(content)
                   root.addView(scroll)
 
-                  // Слой ударной волны поверх контента (не перехватывает клики)
                   waveView = WaveFocusView(this)
                   root.addView(waveView, FrameLayout.LayoutParams(
                       FrameLayout.LayoutParams.MATCH_PARENT,
