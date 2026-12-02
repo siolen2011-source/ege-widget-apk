@@ -61,8 +61,8 @@ jobs:
                   applicationId = "com.sava.egetracker"
                   minSdk = 26
                   targetSdk = 34
-                  versionCode = 4
-                  versionName = "4.0"
+                  versionCode = 5
+                  versionName = "5.0"
               }
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
@@ -360,6 +360,7 @@ jobs:
                   const val ACTION_STOP = "com.sava.egetracker.ACTION_STOP"
                   const val CHANNEL_ID = "ege_focus_channel"
                   const val NOTIF_ID = 2027
+                  const val FOUR_HOURS_MS = 4L * 3600L * 1000L
 
                   fun colorHexFor(subject: String?): String = when (subject) {
                       "physics" -> "#E88CA8"
@@ -455,7 +456,7 @@ jobs:
                       val startedAt = prefs.getLong("started_at", 0L)
                       if (active != null && startedAt > 0L) {
                           val cur = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
-                          if (cur > best) best = cur
+                          if (cur > best && cur <= FOUR_HOURS_MS) best = cur
                       }
                       return best
                   }
@@ -478,38 +479,61 @@ jobs:
                       return streak
                   }
 
-                  fun stopCurrent(context: Context) {
+                  fun commitSessionMs(context: Context, subject: String, durationMs: Long) {
+                      if (durationMs <= 0L) return
+                      checkDayReset(context)
+                      val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                      val editor = prefs.edit()
+                      editor.putLong("${subject}_ms", prefs.getLong("${subject}_ms", 0L) + durationMs)
+                      editor.putLong("today_${subject}_ms", prefs.getLong("today_${subject}_ms", 0L) + durationMs)
+                      val prevBest = prefs.getLong("best_session_ms", 0L)
+                      if (durationMs > prevBest) editor.putLong("best_session_ms", durationMs)
+                      editor.apply()
+                  }
+
+                  fun stopCurrent(context: Context): Boolean {
                       checkDayReset(context)
                       val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                       val active = prefs.getString("active_subject", null)
                       val startedAt = prefs.getLong("started_at", 0L)
                       val editor = prefs.edit()
+                      var needsReview = false
+
                       if (active != null && startedAt > 0L) {
                           val now = SystemClock.elapsedRealtime()
                           val delta = if (now >= startedAt) (now - startedAt) else 0L
-                          editor.putLong("${active}_ms", prefs.getLong("${active}_ms", 0L) + delta)
-                          editor.putLong("today_${active}_ms", prefs.getLong("today_${active}_ms", 0L) + delta)
-                          val prevBest = prefs.getLong("best_session_ms", 0L)
-                          if (delta > prevBest) editor.putLong("best_session_ms", delta)
+                          if (delta > FOUR_HOURS_MS) {
+                              // Сохраняем в буфер ожидания подтверждения, чтобы не портить статистику без спроса
+                              editor.putString("pending_review_subject", active)
+                              editor.putLong("pending_review_ms", delta)
+                              needsReview = true
+                          } else {
+                              editor.putLong("${active}_ms", prefs.getLong("${active}_ms", 0L) + delta)
+                              editor.putLong("today_${active}_ms", prefs.getLong("today_${active}_ms", 0L) + delta)
+                              val prevBest = prefs.getLong("best_session_ms", 0L)
+                              if (delta > prevBest) editor.putLong("best_session_ms", delta)
+                          }
                       }
                       editor.remove("active_subject")
                       editor.remove("started_at")
                       editor.apply()
                       cancelNotification(context)
+                      return needsReview
                   }
 
-                  fun toggleSubject(context: Context, subject: String) {
+                  fun toggleSubject(context: Context, subject: String): Boolean {
                       val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                       val active = prefs.getString("active_subject", null)
-                      if (active == subject) {
+                      return if (active == subject) {
                           stopCurrent(context)
                       } else {
-                          stopCurrent(context)
+                          val review = stopCurrent(context)
                           prefs.edit()
                               .putString("active_subject", subject)
                               .putLong("started_at", SystemClock.elapsedRealtime())
                               .apply()
                           showRunningNotification(context, subject)
+                          review
                       }
                   }
 
@@ -629,68 +653,73 @@ jobs:
           cat << 'EOF' > app/src/main/java/com/sava/egetracker/WaveFocusView.kt
           package com.sava.egetracker
 
+          import android.animation.Animator
+          import android.animation.AnimatorListenerAdapter
           import android.animation.ValueAnimator
           import android.content.Context
           import android.graphics.Canvas
           import android.graphics.Color
           import android.graphics.Paint
-          import android.graphics.Path
           import android.graphics.Typeface
           import android.view.View
-          import android.view.animation.LinearInterpolator
-          import kotlin.math.cos
-          import kotlin.math.sin
+          import android.view.animation.DecelerateInterpolator
+          import kotlin.math.hypot
 
           class WaveFocusView(context: Context) : View(context) {
 
-              private var phase = 0f
-              private var appearAlpha = 0f
-              var isRunning = false
-              var accentColor = Color.parseColor("#E88CA8")
+              private data class Shockwave(
+                  val cx: Float,
+                  val cy: Float,
+                  val maxRadius: Float,
+                  val color: Int,
+                  var progress: Float = 0f
+              )
 
-              private val ringFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-              private val ringStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+              private val waves = mutableListOf<Shockwave>()
+
+              var isRunning = false
+                  set(value) {
+                      if (field != value) {
+                          field = value
+                          invalidate()
+                      }
+                  }
+
+              private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                   style = Paint.Style.STROKE
-                  strokeWidth = 3f
               }
-              private val outerWavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                  style = Paint.Style.STROKE
-                  strokeWidth = 2f
+              private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  style = Paint.Style.FILL
               }
               private val watermarkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  color = Color.WHITE
                   textAlign = Paint.Align.CENTER
                   typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                   letterSpacing = 0.28f
               }
 
-              private val circlePath = Path()
-              private val outerPath = Path()
+              fun triggerShockwave(x: Float, y: Float, color: Int) {
+                  val w = width.toFloat().coerceAtLeast(1080f)
+                  val h = height.toFloat().coerceAtLeast(2200f)
+                  val maxR = hypot(maxOf(x, w - x), maxOf(y, h - y)) * 0.92f
+                  val wave = Shockwave(x, y, maxR, color, 0f)
+                  waves.add(wave)
 
-              private val animator = ValueAnimator.ofFloat(0f, (Math.PI * 2).toFloat()).apply {
-                  duration = 3600L
-                  repeatCount = ValueAnimator.INFINITE
-                  interpolator = LinearInterpolator()
-                  addUpdateListener {
-                      phase = it.animatedValue as Float
-                      appearAlpha = if (isRunning) {
-                          (appearAlpha + 0.04f).coerceAtMost(1f)
-                      } else {
-                          (appearAlpha - 0.05f).coerceAtLeast(0f)
-                      }
-                      if (appearAlpha > 0f || isRunning) {
+                  ValueAnimator.ofFloat(0f, 1f).apply {
+                      duration = 650L
+                      interpolator = DecelerateInterpolator(2.1f)
+                      addUpdateListener {
+                          wave.progress = it.animatedValue as Float
                           invalidate()
                       }
+                      addListener(object : AnimatorListenerAdapter() {
+                          override fun onAnimationEnd(animation: Animator) {
+                              waves.remove(wave)
+                              invalidate()
+                          }
+                      })
+                      start()
                   }
-              }
-
-              override fun onAttachedToWindow() {
-                  super.onAttachedToWindow()
-                  animator.start()
-              }
-
-              override fun onDetachedFromWindow() {
-                  animator.cancel()
-                  super.onDetachedFromWindow()
               }
 
               override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -700,53 +729,31 @@ jobs:
 
               override fun onDraw(canvas: Canvas) {
                   super.onDraw(canvas)
-                  if (appearAlpha <= 0.01f) return
-
                   val w = width.toFloat()
                   val h = height.toFloat()
-                  val cx = w / 2f
-                  val cy = h * 0.36f
-                  val baseR = w * 0.34f
 
-                  // Полупрозрачная надпись FOCUS на заднем плане (только при активном таймере)
-                  watermarkPaint.color = Color.WHITE
-                  watermarkPaint.alpha = (18 * appearAlpha).toInt()
-                  val textY = cy - (watermarkPaint.descent() + watermarkPaint.ascent()) / 2f
-                  canvas.drawText("FOCUS", cx, textY, watermarkPaint)
-
-                  // Внутренняя круговая волна (органический контур из 72 точек)
-                  circlePath.reset()
-                  outerPath.reset()
-                  val steps = 72
-                  for (i in 0..steps) {
-                      val angle = (i.toDouble() / steps) * Math.PI * 2.0
-                      val ripple1 = sin(angle * 3.0 + phase).toFloat() * 14f +
-                                    cos(angle * 5.0 - phase * 1.4).toFloat() * 8f
-                      val r1 = baseR + ripple1 * appearAlpha
-                      val x1 = cx + cos(angle).toFloat() * r1
-                      val y1 = cy + sin(angle).toFloat() * r1
-                      if (i == 0) circlePath.moveTo(x1, y1) else circlePath.lineTo(x1, y1)
-
-                      val ripple2 = cos(angle * 4.0 - phase * 0.9).toFloat() * 18f
-                      val r2 = baseR + 26f + ripple2 * appearAlpha
-                      val x2 = cx + cos(angle).toFloat() * r2
-                      val y2 = cy + sin(angle).toFloat() * r2
-                      if (i == 0) outerPath.moveTo(x2, y2) else outerPath.lineTo(x2, y2)
+                  // Статичный полупрозрачный FOCUS строго при запущенном таймере
+                  if (isRunning) {
+                      watermarkPaint.alpha = 15
+                      val textY = h * 0.45f - (watermarkPaint.descent() + watermarkPaint.ascent()) / 2f
+                      canvas.drawText("FOCUS", w / 2f, textY, watermarkPaint)
                   }
-                  circlePath.close()
-                  outerPath.close()
 
-                  ringFillPaint.color = accentColor
-                  ringFillPaint.alpha = (22 * appearAlpha).toInt()
-                  canvas.drawPath(circlePath, ringFillPaint)
+                  // Однократные гладкие ударные волны от координат клика
+                  for (wave in waves) {
+                      val p = wave.progress
+                      val radius = 24f + (wave.maxRadius - 24f) * p
+                      val fade = (1f - p) * (1f - p)
 
-                  ringStrokePaint.color = accentColor
-                  ringStrokePaint.alpha = (150 * appearAlpha).toInt()
-                  canvas.drawPath(circlePath, ringStrokePaint)
+                      fillPaint.color = wave.color
+                      fillPaint.alpha = (26 * fade).toInt()
+                      canvas.drawCircle(wave.cx, wave.cy, radius, fillPaint)
 
-                  outerWavePaint.color = accentColor
-                  outerWavePaint.alpha = (65 * appearAlpha).toInt()
-                  canvas.drawPath(outerPath, outerWavePaint)
+                      strokePaint.color = wave.color
+                      strokePaint.strokeWidth = 5f * (1f - p * 0.6f)
+                      strokePaint.alpha = (210 * fade).toInt()
+                      canvas.drawCircle(wave.cx, wave.cy, radius, strokePaint)
+                  }
               }
           }
           EOF
@@ -755,6 +762,7 @@ jobs:
           package com.sava.egetracker
 
           import android.Manifest
+          import android.annotation.SuppressLint
           import android.app.Activity
           import android.app.AlertDialog
           import android.content.pm.PackageManager
@@ -769,6 +777,7 @@ jobs:
           import android.text.InputType
           import android.view.Gravity
           import android.view.HapticFeedbackConstants
+          import android.view.MotionEvent
           import android.view.View
           import android.widget.EditText
           import android.widget.FrameLayout
@@ -785,6 +794,7 @@ jobs:
 
               private val handler = Handler(Looper.getMainLooper())
               private lateinit var waveView: WaveFocusView
+              private var reviewDialogShowing = false
 
               private lateinit var tvTotalHours: TextView
               private lateinit var tvTodayGoal: TextView
@@ -794,7 +804,6 @@ jobs:
               private lateinit var tvBestSession: TextView
               private lateinit var tvLiveSession: TextView
 
-              // Фильтры ритма: mode = "week" | "day", subjectFilter = "all" | "physics" | "math" | "russian"
               private var rhythmMode = "week"
               private var subjectFilter = "all"
               private lateinit var btnModeWeek: TextView
@@ -831,12 +840,6 @@ jobs:
                       setBackgroundColor(Color.parseColor("#0C0D0F"))
                   }
 
-                  waveView = WaveFocusView(this)
-                  root.addView(waveView, FrameLayout.LayoutParams(
-                      FrameLayout.LayoutParams.MATCH_PARENT,
-                      FrameLayout.LayoutParams.MATCH_PARENT
-                  ))
-
                   val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
                   val content = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
@@ -871,7 +874,7 @@ jobs:
                   topBar.addView(btnEdit)
                   content.addView(topBar)
 
-                  // Карточка дневной цели с прогрессом
+                  // Карточка дневной цели
                   val goalCard = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       setPadding(30, 24, 30, 24)
@@ -941,12 +944,12 @@ jobs:
                   }
                   content.addView(tvLiveSession)
 
-                  // Карточки предметов (3 спокойных индивидуальных цвета)
+                  // Карточки предметов
                   addSubjectRow(content, "physics", "⚛  Физика", "#E88CA8")
                   addSubjectRow(content, "math", "📐  Профмат", "#7EB6D9")
                   addSubjectRow(content, "russian", "✒  Русский", "#88C9A1")
 
-                  // Карточка ритма с переключением 7 ДНЕЙ / СЕГОДНЯ и фильтром предметов
+                  // Карточка ритма
                   val rhythmCard = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       setPadding(30, 26, 30, 26)
@@ -981,7 +984,6 @@ jobs:
                   rhythmHeader.addView(btnModeDay, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = 10 })
                   rhythmCard.addView(rhythmHeader)
 
-                  // Чипы-фильтры по предметам
                   val chipsRow = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
                       setPadding(0, 18, 0, 20)
@@ -992,7 +994,6 @@ jobs:
                   addFilterChip(chipsRow, "russian", "РУССКИЙ")
                   rhythmCard.addView(chipsRow)
 
-                  // Вид 1: Столбцы за 7 дней
                   weekBarsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                   val barsRow = LinearLayout(this).apply {
                       orientation = LinearLayout.HORIZONTAL
@@ -1030,7 +1031,6 @@ jobs:
                   weekBarsContainer.addView(labelsRow)
                   rhythmCard.addView(weekBarsContainer)
 
-                  // Вид 2: Детализация за 1 день (сегодня) по предметам
                   dayDetailContainer = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       visibility = View.GONE
@@ -1043,6 +1043,14 @@ jobs:
                   content.addView(rhythmCard, rhythmLp)
                   scroll.addView(content)
                   root.addView(scroll)
+
+                  // Слой ударной волны поверх контента (не перехватывает клики)
+                  waveView = WaveFocusView(this)
+                  root.addView(waveView, FrameLayout.LayoutParams(
+                      FrameLayout.LayoutParams.MATCH_PARENT,
+                      FrameLayout.LayoutParams.MATCH_PARENT
+                  ))
+
                   setContentView(root)
               }
 
@@ -1054,7 +1062,7 @@ jobs:
                       setTypeface(null, Typeface.BOLD)
                       setPadding(20, 10, 20, 10)
                       setOnClickListener {
-                          it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                          it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                           onClick()
                       }
                   }
@@ -1069,7 +1077,7 @@ jobs:
                       setTypeface(null, Typeface.BOLD)
                       setPadding(16, 10, 16, 10)
                       setOnClickListener {
-                          it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                          it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                           subjectFilter = key
                           updateDashboard()
                       }
@@ -1146,16 +1154,37 @@ jobs:
                   return tvVal
               }
 
+              @SuppressLint("ClickableViewAccessibility")
               private fun addSubjectRow(parent: LinearLayout, key: String, title: String, hex: String) {
+                  var lastTouchX = 0f
+                  var lastTouchY = 0f
+
                   val card = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
                       setPadding(30, 24, 30, 24)
                       background = makeCardBg("#121419", "#222630", 26f)
+
+                      setOnTouchListener { _, event ->
+                          if (event.action == MotionEvent.ACTION_DOWN || event.action == MotionEvent.ACTION_UP) {
+                              lastTouchX = event.rawX
+                              lastTouchY = event.rawY
+                          }
+                          false
+                      }
+
                       setOnClickListener {
-                          it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                          StudyWidgetProvider.toggleSubject(this@MainActivity, key)
+                          it.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                          val loc = IntArray(2)
+                          waveView.getLocationOnScreen(loc)
+                          waveView.triggerShockwave(
+                              lastTouchX - loc[0],
+                              lastTouchY - loc[1],
+                              Color.parseColor(hex)
+                          )
+                          val needsReview = StudyWidgetProvider.toggleSubject(this@MainActivity, key)
                           StudyWidgetProvider.updateAllWidgets(this@MainActivity)
                           updateDashboard()
+                          if (needsReview) checkPendingReview()
                       }
                   }
                   val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -1212,13 +1241,67 @@ jobs:
                   return if (h > 0) "${h} ч ${m} мин" else "${m} мин"
               }
 
+              private fun checkPendingReview() {
+                  if (reviewDialogShowing) return
+                  val prefs = getSharedPreferences(StudyWidgetProvider.PREFS, MODE_PRIVATE)
+                  val subj = prefs.getString("pending_review_subject", null) ?: return
+                  val ms = prefs.getLong("pending_review_ms", 0L)
+                  if (ms <= 0L) return
+
+                  reviewDialogShowing = true
+                  val subjName = StudyWidgetProvider.titleFor(subj)
+                  val formatted = formatMinutes(ms)
+
+                  fun clearPending() {
+                      prefs.edit()
+                          .remove("pending_review_subject")
+                          .remove("pending_review_ms")
+                          .apply()
+                      reviewDialogShowing = false
+                      StudyWidgetProvider.updateAllWidgets(this)
+                      updateDashboard()
+                  }
+
+                  AlertDialog.Builder(this)
+                      .setTitle("Таймер шёл больше 4 часов")
+                      .setMessage("Подход по предмету «$subjName» длился $formatted. Засчитать это время или указать реальное?")
+                      .setCancelable(false)
+                      .setPositiveButton("Засчитать всё") { _, _ ->
+                          StudyWidgetProvider.commitSessionMs(this, subj, ms)
+                          clearPending()
+                      }
+                      .setNeutralButton("Указать вручную") { _, _ ->
+                          val et = EditText(this).apply {
+                              hint = "Сколько часов по факту (например: 2.5)"
+                              inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                              setText("2.0")
+                          }
+                          AlertDialog.Builder(this)
+                              .setTitle("Фактическое время ($subjName)")
+                              .setView(et)
+                              .setCancelable(false)
+                              .setPositiveButton("Сохранить") { _, _ ->
+                                  val customMs = ((et.text.toString().toDoubleOrNull() ?: 0.0) * 3600000).toLong().coerceAtLeast(0L)
+                                  StudyWidgetProvider.commitSessionMs(this, subj, customMs)
+                                  clearPending()
+                              }
+                              .setNegativeButton("Отмена") { _, _ ->
+                                  clearPending()
+                              }
+                              .show()
+                      }
+                      .setNegativeButton("Не засчитывать") { _, _ ->
+                          clearPending()
+                      }
+                      .show()
+              }
+
               private fun updateDashboard() {
                   val prefs = getSharedPreferences(StudyWidgetProvider.PREFS, MODE_PRIVATE)
                   val active = prefs.getString("active_subject", null)
                   val startedAt = prefs.getLong("started_at", 0L)
 
                   waveView.isRunning = (active != null)
-                  waveView.accentColor = Color.parseColor(StudyWidgetProvider.colorHexFor(active))
 
                   val pMs = StudyWidgetProvider.getElapsedMs(this, "physics")
                   val mMs = StudyWidgetProvider.getElapsedMs(this, "math")
@@ -1251,11 +1334,13 @@ jobs:
                   tvForecast.text = "~${(totalH + avgDailyH * daysLeft).roundToInt()} ч"
 
                   if (active != null && startedAt > 0L) {
-                      val secTotal = ((SystemClock.elapsedRealtime() - startedAt) / 1000).coerceAtLeast(0L)
+                      val sessionMs = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
+                      val secTotal = sessionMs / 1000
                       val h = secTotal / 3600
                       val m = (secTotal % 3600) / 60
                       val s = secTotal % 60
-                      tvLiveSession.text = String.format(Locale.US, "●  %s — %02d:%02d:%02d", StudyWidgetProvider.titleFor(active), h, m, s)
+                      val warn = if (sessionMs > StudyWidgetProvider.FOUR_HOURS_MS) "  (>4ч • проверь)" else ""
+                      tvLiveSession.text = String.format(Locale.US, "●  %s — %02d:%02d:%02d%s", StudyWidgetProvider.titleFor(active), h, m, s, warn)
                       tvLiveSession.setTextColor(Color.parseColor(StudyWidgetProvider.colorHexFor(active)))
                   } else {
                       tvLiveSession.text = "Нажми на предмет ниже или на виджет для старта"
@@ -1283,7 +1368,6 @@ jobs:
                       }
                   }
 
-                  // Переключатели режима ритма и чипы фильтра
                   btnModeWeek.background = makeCardBg(if (rhythmMode == "week") "#252934" else "#16181E", "#2F3542", 16f)
                   btnModeWeek.setTextColor(Color.parseColor(if (rhythmMode == "week") "#ECEEF2" else "#7C828D"))
                   btnModeDay.background = makeCardBg(if (rhythmMode == "day") "#252934" else "#16181E", "#2F3542", 16f)
@@ -1379,6 +1463,7 @@ jobs:
                               .apply()
                           StudyWidgetProvider.updateAllWidgets(this)
                           updateDashboard()
+                          checkPendingReview()
                       }
                       .setNegativeButton("Отмена", null)
                       .show()
@@ -1387,6 +1472,7 @@ jobs:
               override fun onResume() {
                   super.onResume()
                   handler.post(ticker)
+                  checkPendingReview()
               }
 
               override fun onPause() {
