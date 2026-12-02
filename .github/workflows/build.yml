@@ -11,6 +11,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Move files to root
+        run: |
+          mv .github/workflows/settings.gradle.kts . || true
+          mv .github/workflows/build.gradle.kts . || true
+          mv .github/workflows/app . || true
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -31,4 +37,3 @@ jobs:
         with:
           name: EGE-Tracker-Widget
           path: app/build/outputs/apk/debug/app-debug.apk
-          
